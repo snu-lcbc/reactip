@@ -49,6 +49,10 @@ def main(argv: list[str] | None = None) -> None:
 
     if not args.model:
         parser.error("--model is required unless REACTIP_MODEL is set.")
+    if not Path(args.model).exists():
+        parser.error(f"model file not found: {args.model}")
+    if not Path(args.xyz).exists():
+        parser.error(f"XYZ file not found: {args.xyz}")
 
     calc = ReactIPCalculator(args.model, device=args.device)
     result = calc.calculate_file(args.xyz)

@@ -1,0 +1,12 @@
+{
+  "reactant": "/home/alatoo/projects/ml_potentials/workdir_reactip/reactip/examples/accident/socl2/socl2_propionic_acid.xyz",
+  "channel": "propionic acid + SOCl2 -> acyl chlorosulfite + HCl (4-membered concerted activation)",
+  "sets": [
+    [["ADD",5,13],["BREAK",13,14],["BREAK",5,11],["ADD",11,14]],
+    [["ADD",5,13],["BREAK",13,14]]
+  ],
+  "annotations": [
+    "concerted 4-ring: acid hydroxyl O attacks S, S-Cl breaks, O-H proton transfers to departing Cl (-> acyl chlorosulfite + HCl)",
+    "nucleophilic step only: acid O->S addition + S-Cl cleavage"
+  ]
+}

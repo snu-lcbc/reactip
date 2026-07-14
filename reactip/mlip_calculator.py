@@ -29,6 +29,12 @@ from ase.calculators.calculator import CalculationFailed, all_changes
 
 from nequip.ase.nequip_calculator import NequIPCalculator
 
+from .defaults import (  # noqa: F401 — re-exported for backward compatibility
+    DEFAULT_MAX_ABS_ENERGY,
+    DEFAULT_MAX_FORCE,
+    EV_TO_KCAL_MOL as _EV_TO_KCAL_MOL,
+)
+
 
 class ReactIPCalculator(NequIPCalculator):
     """Inference calculator for ReactIP (Reactive Interatomic Potential).
@@ -68,14 +74,15 @@ class ReactIPCalculator(NequIPCalculator):
         max_force: Safety threshold for force magnitude per component (eV/Å).
             If any force component exceeds this after inference, a
             :class:`CalculationFailed` error is raised.  Set to ``None`` to
-            disable.  Default ``100.0``.
+            disable.  Default ``500.0`` (the validated SE-GSM production cap;
+            see :data:`DEFAULT_MAX_FORCE`).
         max_abs_energy: Safety threshold for absolute energy (eV).  If
             ``|energy|`` exceeds this, a :class:`CalculationFailed` error is
             raised.  Set to ``None`` to disable.  Default ``10000.0``.
     """
 
-    #: 1 eV = 23.0609 kcal/mol  (NIST 2018 CODATA)
-    EV_TO_KCAL_MOL: float = 23.0609
+    #: 1 eV in kcal/mol, from :mod:`reactip.defaults` (ASE CODATA; 23.060548...).
+    EV_TO_KCAL_MOL: float = _EV_TO_KCAL_MOL
 
     def __init__(
         self,
@@ -83,8 +90,8 @@ class ReactIPCalculator(NequIPCalculator):
         device: str = "cuda",
         chemical_symbols: Optional[Union[List[str], Dict[str, str]]] = None,
         energy_units: str = "eV",
-        max_force: Optional[float] = 100.0,
-        max_abs_energy: Optional[float] = 10000.0,
+        max_force: Optional[float] = DEFAULT_MAX_FORCE,
+        max_abs_energy: Optional[float] = DEFAULT_MAX_ABS_ENERGY,
         **kwargs,
     ) -> None:
         self._max_force = max_force

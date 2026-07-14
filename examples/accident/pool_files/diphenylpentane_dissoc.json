@@ -1,0 +1,24 @@
+{
+  "reactant": "/home/alatoo/projects/ml_potentials/workdir_reactip/reactip/examples/accident/mlip/diphenylpentane.xyz",
+  "channel": "2,4-diphenylpentane dissociation (C-C homolysis)",
+  "sets": [
+    [
+      [
+        "BREAK",
+        2,
+        1
+      ]
+    ],
+    [
+      [
+        "BREAK",
+        6,
+        2
+      ]
+    ]
+  ],
+  "annotations": [
+    "benzylic Calpha-CH2 homolysis (beta-scission -> 2 benzylic radicals)",
+    "benzylic C-CH3 homolysis"
+  ]
+}

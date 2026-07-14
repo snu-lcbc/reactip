@@ -3,7 +3,7 @@
 Run from the ``reactip/`` directory::
 
     python run_se_gsm.py \
-        --model models/model_e1f9_l2_f32.nequip.pt2 \
+        --model models/model_e1f9_l2_f32.nequip.zip \
         --xyz examples/benchmark_cases/butadiene_ethylene_diels_alder__C6H10/reactant.xyz \
         --isomers examples/benchmark_cases/butadiene_ethylene_diels_alder__C6H10/isomers.txt \
         --label butadiene_ethylene_diels_alder__C6H10 \
@@ -40,6 +40,13 @@ from reactip.utils import (
     parse_molden_xyz_trajectory,
     write_summary_json,
 )
+from reactip.defaults import (
+    DEFAULT_COORDINATE_TYPE,
+    DEFAULT_MAX_ABS_ENERGY,
+    DEFAULT_MAX_FORCE,
+    DEFAULT_NUM_NODES,
+    EV_TO_KCAL_MOL as _EV_TO_KCAL_MOL,
+)
 from reactip.sampling import (
     DEFAULT_SAMPLE_MODES,
     POOL_STRATEGIES,
@@ -62,8 +69,6 @@ CHEMICAL_SYMBOLS: tuple[str, ...] = ("H", "C", "N", "O", "F", "S", "Cl", "Br")
 _GENERIC_XYZ_STEMS = {"reactant", "struc", "structure", "input", "geom", "geometry"}
 SAMPLE_SCORE_MODES = ("thermodynamic", "kinetic")
 SAMPLE_MIN_QUALITY_LEVELS = ("finite", "completed", "converged", "ts")
-# 1 eV in kcal/mol (NIST 2018 CODATA), matches ReactIPCalculator.EV_TO_KCAL_MOL.
-_EV_TO_KCAL_MOL = 23.060547830619026
 # Reaction/activation energies for the in-domain small molecules stay well under
 # a few hundred kcal/mol; larger magnitudes signal MLIP extrapolation failure
 # (atom dissociation, fused atoms) rather than real chemistry.
@@ -255,15 +260,15 @@ def run_with_reporting(
     charge: int = 0,
     multiplicity: int = 1,
     adiabatic_state: int = 0,
-    num_nodes: int = 20,
+    num_nodes: int = DEFAULT_NUM_NODES,
     max_gsm_iters: int = 100,
     max_opt_steps: int = 20,
     conv_tol: float = 0.0005,
     optimizer: str = "eigenvector_follow",
-    coordinate_type: str = "TRIC",
+    coordinate_type: str = DEFAULT_COORDINATE_TYPE,
     rtype: int = 2,
-    max_force: float = 100.0,
-    max_abs_energy: float = 10000.0,
+    max_force: float = DEFAULT_MAX_FORCE,
+    max_abs_energy: float = DEFAULT_MAX_ABS_ENERGY,
     dqmag_max: float = 0.8,
     bdist_ratio: float = 0.5,
     add_node_tol: float = 0.01,
@@ -330,6 +335,9 @@ def run_with_reporting(
             )
         except KeyboardInterrupt:
             raise
+        # BaseException deliberately: pyGSM internals can raise SystemExit on
+        # some failure paths, and one bad candidate must not kill a whole
+        # sampled campaign. The error is recorded in the summary instead.
         except BaseException as exc:
             run_error = f"{exc.__class__.__name__}: {exc}"
             run_traceback = traceback.format_exc()
@@ -474,7 +482,11 @@ def _absolute_energy_ev(calculator, xyz_path: str | Path) -> float | None:
         result = calculator.calculate(atoms)
         energy = float(result["energy"])
         return energy if math.isfinite(energy) else None
-    except Exception:
+    except Exception as exc:
+        print(
+            f"  Absolute-energy evaluation failed for {xyz_path} "
+            f"({exc.__class__.__name__}: {exc}); falling back to stepwise dE."
+        )
         return None
 
 
@@ -861,15 +873,15 @@ def run_sampled_product_search(
     charge: int = 0,
     multiplicity: int = 1,
     adiabatic_state: int = 0,
-    num_nodes: int = 20,
+    num_nodes: int = DEFAULT_NUM_NODES,
     max_gsm_iters: int = 100,
     max_opt_steps: int = 20,
     conv_tol: float = 0.0005,
     optimizer: str = "eigenvector_follow",
-    coordinate_type: str = "TRIC",
+    coordinate_type: str = DEFAULT_COORDINATE_TYPE,
     rtype: int = 2,
-    max_force: float = 100.0,
-    max_abs_energy: float = 10000.0,
+    max_force: float = DEFAULT_MAX_FORCE,
+    max_abs_energy: float = DEFAULT_MAX_ABS_ENERGY,
     reactant_geom_fixed: bool = False,
     start_run_id: int = 0,
     sample_count: int = 10,
@@ -1573,7 +1585,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--num-nodes",
         type=int,
-        default=30,
+        default=DEFAULT_NUM_NODES,
         help="Max string nodes (validated default 30; was 20).",
     )
     parser.add_argument("--max-iters", type=int, default=100, help="Max GSM iterations")
@@ -1582,7 +1594,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--optimizer", default="eigenvector_follow", choices=["eigenvector_follow", "lbfgs"])
     parser.add_argument(
         "--coord-type",
-        default="DLC",
+        default=DEFAULT_COORDINATE_TYPE,
         choices=["TRIC", "DLC", "HDLC"],
         help=(
             "Internal-coordinate system. Validated default DLC (was TRIC); DLC is the "
@@ -1600,10 +1612,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--max-force",
         type=float,
-        default=500.0,
+        default=DEFAULT_MAX_FORCE,
         help="Safety cutoff for |F| in eV/A (validated default 500; was 100).",
     )
-    parser.add_argument("--max-abs-energy", type=float, default=10000.0, help="Safety cutoff for |E| in eV")
+    parser.add_argument(
+        "--max-abs-energy",
+        type=float,
+        default=DEFAULT_MAX_ABS_ENERGY,
+        help="Safety cutoff for |E| in eV",
+    )
     parser.add_argument(
         "--output-dir",
         default=None,

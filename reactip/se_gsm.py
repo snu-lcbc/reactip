@@ -74,7 +74,11 @@ except ModuleNotFoundError as exc:
     from pyGSM.utilities import elements, manage_xyz, nifty
     from pyGSM.utilities.cli_utils import get_driving_coord_prim
 
-from .mlip_calculator import ReactIPCalculator  # noqa: F401 — re-exported
+from .mlip_calculator import (  # noqa: F401 — ReactIPCalculator re-exported
+    DEFAULT_MAX_ABS_ENERGY,
+    DEFAULT_MAX_FORCE,
+    ReactIPCalculator,
+)
 from .reactip_lot import DEFAULT_STATE_KEY, ReactIPLoT, normalize_calculator_registry
 
 StateKey = tuple[int, int, int]
@@ -153,8 +157,8 @@ def build_reactip_calculator(
     model_path: str,
     device: str = "cuda",
     chemical_symbols: Optional[Sequence[str] | Mapping[str, str]] = None,
-    max_force: Optional[float] = 100.0,
-    max_abs_energy: Optional[float] = 10000.0,
+    max_force: Optional[float] = DEFAULT_MAX_FORCE,
+    max_abs_energy: Optional[float] = DEFAULT_MAX_ABS_ENERGY,
     energy_units: str = "eV",
 ) -> ReactIPCalculator:
     """Build the ASE-native ReactIP calculator used by SE-GSM."""
@@ -179,8 +183,8 @@ def build_reactip_lot(
     charge: int = 0,
     multiplicity: int = 1,
     adiabatic_state: int = 0,
-    max_force: Optional[float] = 100.0,
-    max_abs_energy: Optional[float] = 10000.0,
+    max_force: Optional[float] = DEFAULT_MAX_FORCE,
+    max_abs_energy: Optional[float] = DEFAULT_MAX_ABS_ENERGY,
     energy_units: str = "eV",
     ID: int = 0,
 ) -> ReactIPLoT:
@@ -478,7 +482,7 @@ def run_se_gsm(
     charge: int = 0,
     multiplicity: int = 1,
     adiabatic_state: int = 0,
-    num_nodes: int = 20,
+    num_nodes: int = 30,
     max_gsm_iters: int = 100,
     max_opt_steps: int = 20,
     conv_tol: float = 0.0005,
@@ -486,10 +490,10 @@ def run_se_gsm(
     dqmag_max: float = 0.8,
     bdist_ratio: float = 0.5,
     optimizer: str = "eigenvector_follow",
-    coordinate_type: str = "TRIC",
+    coordinate_type: str = "DLC",
     rtype: int = 2,
-    max_force: float = 100.0,
-    max_abs_energy: float = 10000.0,
+    max_force: float = DEFAULT_MAX_FORCE,
+    max_abs_energy: float = DEFAULT_MAX_ABS_ENERGY,
     reactant_geom_fixed: bool = False,
     verify_ts: bool = False,
     ts_hessian_displacement: float = 0.005,
@@ -500,8 +504,13 @@ def run_se_gsm(
     pyGSM writes all output files (``grown_string_*.xyz``, ``scratch/``,
     ``TSnode_*.xyz``) relative to the **current working directory**.  To direct
     output to a dedicated folder, ``os.chdir`` to it *before* calling this
-    function (see ``example_se_gsm.py`` and ``run_se_gsm.slurm`` for the
-    recommended pattern).
+    function (see ``run_se_gsm.py --output-dir`` and ``run_se_gsm.slurm`` for
+    the recommended pattern).
+
+    Defaults follow the validated production configuration (30 string nodes,
+    DLC coordinates, 500 eV/Å force guard); see
+    ``docs/pygsm_workflow_and_parameters.md`` for the parameter survey behind
+    these choices.
     """
 
     if isinstance(driving_coords, str):
@@ -669,12 +678,17 @@ def main():
         default=0,
         help="Adiabatic state index (v1 supports only 0)",
     )
-    parser.add_argument("--num-nodes", type=int, default=20, help="Max string nodes (default: 20)")
+    parser.add_argument("--num-nodes", type=int, default=30, help="Max string nodes (default: 30)")
     parser.add_argument("--max-iters", type=int, default=100, help="Max GSM iterations (default: 100)")
     parser.add_argument("--max-opt-steps", type=int, default=20, help="Max opt steps per cycle (default: 20)")
     parser.add_argument("--conv-tol", type=float, default=0.0005, help="TS convergence tolerance (default: 0.0005)")
     parser.add_argument("--optimizer", default="eigenvector_follow", choices=["eigenvector_follow", "lbfgs"])
-    parser.add_argument("--coord-type", default="TRIC", choices=["TRIC", "DLC", "HDLC"])
+    parser.add_argument(
+        "--coord-type",
+        default="DLC",
+        choices=["TRIC", "DLC", "HDLC"],
+        help="Internal-coordinate type (default: DLC, the validated production setting)",
+    )
     parser.add_argument(
         "--rtype",
         type=int,
@@ -683,8 +697,18 @@ def main():
         help="0=no climb, 1=climb only, 2=find+climb (default: 2)",
     )
     parser.add_argument("--no-pre-opt", action="store_true", help="Skip reactant pre-optimization")
-    parser.add_argument("--max-force", type=float, default=100.0, help="Safety: max force threshold eV/A (default: 100)")
-    parser.add_argument("--max-abs-energy", type=float, default=10000.0, help="Safety: max |energy| threshold eV (default: 10000)")
+    parser.add_argument(
+        "--max-force",
+        type=float,
+        default=DEFAULT_MAX_FORCE,
+        help=f"Safety: max force threshold eV/A (default: {DEFAULT_MAX_FORCE:g})",
+    )
+    parser.add_argument(
+        "--max-abs-energy",
+        type=float,
+        default=DEFAULT_MAX_ABS_ENERGY,
+        help=f"Safety: max |energy| threshold eV (default: {DEFAULT_MAX_ABS_ENERGY:g})",
+    )
     parser.add_argument(
         "--output-dir",
         default=None,

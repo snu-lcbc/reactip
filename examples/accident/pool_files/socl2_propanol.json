@@ -1,0 +1,12 @@
+{
+  "reactant": "/home/alatoo/projects/ml_potentials/workdir_reactip/reactip/examples/accident/socl2/socl2_propanol.xyz",
+  "channel": "propan-1-ol + SOCl2 -> chlorosulfite ester + HCl (4-membered concerted activation)",
+  "sets": [
+    [["ADD",4,14],["BREAK",14,15],["BREAK",4,12],["ADD",12,15]],
+    [["ADD",4,14],["BREAK",14,15]]
+  ],
+  "annotations": [
+    "concerted 4-ring: hydroxyl O attacks S, S-Cl breaks, O-H proton transfers to that departing Cl (-> chlorosulfite + HCl)",
+    "nucleophilic step only: O->S addition + S-Cl cleavage"
+  ]
+}

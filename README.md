@@ -40,7 +40,17 @@ Dependencies (resolved automatically from `pyproject.toml`):
 - `numpy` 2.4
 - `imageio` 2.37
 - `matplotlib` 3.10
+- `pillow` 12.1
+- `rdkit` 2025.9 (SMILES input and 2D reaction depictions)
 - `pyGSM` — patched fork at [`snu-lcbc/pyGSM`](https://github.com/snu-lcbc/pyGSM)
+
+To verify an install, run the unit tests (no GPU or model download needed —
+model-dependent tests skip unless `REACTIP_TEST_MODEL` is set):
+
+```bash
+pip install -e .[dev]
+pytest tests/
+```
 
 The commands below use `--device cpu` for a portable first run. Use
 `--device cuda` on a machine with an NVIDIA GPU and driver.
@@ -92,7 +102,9 @@ python run_se_gsm.py \
 ```
 
 The reliability-critical settings — `--coord-type DLC`, `--max-force 500`,
-`--num-nodes 30`, `--sample-min-quality completed` — are now the **defaults**, so
+`--num-nodes 30`, `--sample-min-quality completed` — are the **defaults at every
+entry point** (this CLI, the `reactip.se_gsm` library API, and
+`ReactIPCalculator`; single-sourced in `reactip/defaults.py`), so
 the command above uses them without needing the flags. (Before this update the
 defaults were `TRIC` / `100` / `20` / `converged`, which is what produced the
 force-threshold errors and `0/10` result in early tests.) All values remain

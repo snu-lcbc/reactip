@@ -1,0 +1,47 @@
+{
+  "reactant": "/home/alatoo/projects/ml_potentials/workdir_reactip/reactip/examples/accident/styrene_dimers/two_styrene.xyz",
+  "channel": "styrene dimerization (2 C8H8 -> C16H16 dimer)",
+  "sets": [
+    [
+      [
+        "ADD",
+        2,
+        18
+      ],
+      [
+        "ADD",
+        1,
+        17
+      ]
+    ],
+    [
+      [
+        "ADD",
+        1,
+        20
+      ],
+      [
+        "ADD",
+        2,
+        17
+      ]
+    ],
+    [
+      [
+        "ADD",
+        2,
+        17
+      ],
+      [
+        "ADD",
+        1,
+        18
+      ]
+    ]
+  ],
+  "annotations": [
+    "[2+2] head-to-head -> 1,2-diphenylcyclobutane",
+    "Diels-Alder -> AH dimer (Mayo autoinitiation adduct)",
+    "[2+2] head-to-tail (regiochemistry test)"
+  ]
+}

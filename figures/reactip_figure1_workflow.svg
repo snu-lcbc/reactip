@@ -1,0 +1,200 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+     width="180mm" height="115mm" viewBox="0 0 1800 1150" version="1.1">
+<title>ReactIP workflow overview</title>
+<desc>Editable vector overview of the ReactIP sampled reaction-pathway workflow.</desc>
+<style>
+  text { font-family: Arial, Helvetica, sans-serif; dominant-baseline: alphabetic; }
+  .panel { filter: url(#softShadow); }
+</style>
+
+<defs>
+  <marker id="arrow" markerWidth="14" markerHeight="14" refX="10" refY="5"
+          orient="auto" markerUnits="strokeWidth">
+    <path d="M0,0 L10,5 L0,10 z" fill="#5f6b7a"/>
+  </marker>
+  <filter id="softShadow" x="-10%" y="-10%" width="120%" height="130%">
+    <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#1f2933" flood-opacity="0.10"/>
+  </filter>
+</defs>
+
+<rect x="0" y="0" width="1800" height="1150" rx="0" fill="#f7f9fb" stroke="#f7f9fb" stroke-width="0"/>
+<g id="layer_title" inkscape:groupmode="layer" inkscape:label="Title">
+<text x="80" y="74" font-size="36" font-weight="800" fill="#1f2933" text-anchor="start">ReactIP workflow for reaction-pathway exploration</text>
+<text x="80" y="112" font-size="22" font-weight="400" fill="#5f6b7a" text-anchor="start">ML interatomic potential + SE-GSM search + sampled product ranking</text>
+</g>
+<g id="layer_main_flow" inkscape:groupmode="layer" inkscape:label="Main workflow">
+<rect class="panel" x="80" y="165" width="305" height="300" rx="18" fill="#e8f1fb" stroke="#c9d3df" stroke-width="2"/>
+<rect class="panel" x="445" y="165" width="335" height="300" rx="18" fill="#fff4dc" stroke="#c9d3df" stroke-width="2"/>
+<rect class="panel" x="840" y="165" width="390" height="300" rx="18" fill="#f0ecfb" stroke="#c9d3df" stroke-width="2"/>
+<rect class="panel" x="1290" y="165" width="350" height="300" rx="18" fill="#e6f5ed" stroke="#c9d3df" stroke-width="2"/>
+<rect class="panel" x="445" y="545" width="785" height="415" rx="18" fill="#ffffff" stroke="#c9d3df" stroke-width="2"/>
+<rect class="panel" x="1290" y="545" width="350" height="415" rx="18" fill="#ffffff" stroke="#c9d3df" stroke-width="2"/>
+<rect class="panel" x="80" y="545" width="305" height="415" rx="18" fill="#ffffff" stroke="#c9d3df" stroke-width="2"/>
+<line x1="395" y1="315" x2="433" y2="315" stroke="#5f6b7a" stroke-width="3" stroke-linecap="round" marker-end="url(#arrow)"/>
+<line x1="790" y1="315" x2="828" y2="315" stroke="#5f6b7a" stroke-width="3" stroke-linecap="round" marker-end="url(#arrow)"/>
+<line x1="1240" y1="315" x2="1278" y2="315" stroke="#5f6b7a" stroke-width="3" stroke-linecap="round" marker-end="url(#arrow)"/>
+<path d="M1465,465 C1465,520 1185,512 1080,545" fill="none" stroke="#2f8f5b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" stroke-dasharray="8 8"/>
+<path d="M635,545 C550,505 520,480 520,468" fill="none" stroke="#b7791f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" stroke-dasharray="8 8"/>
+<text x="104" y="207" font-size="23" font-weight="800" fill="#1f2933" text-anchor="start">1. Reactant + MLIP</text>
+<line x1="156" y1="320" x2="199" y2="297" stroke="#8a96a5" stroke-width="4" stroke-linecap="round"/>
+<line x1="199" y1="297" x2="246" y2="320" stroke="#8a96a5" stroke-width="4" stroke-linecap="round"/>
+<line x1="246" y1="320" x2="285" y2="294" stroke="#8a96a5" stroke-width="4" stroke-linecap="round"/>
+<line x1="156" y1="320" x2="128" y2="286" stroke="#8a96a5" stroke-width="4" stroke-linecap="round"/>
+<line x1="199" y1="297" x2="198" y2="357" stroke="#8a96a5" stroke-width="4" stroke-linecap="round"/>
+<circle cx="156" cy="320" r="22" fill="#2d3748" stroke="white" stroke-width="2"/>
+<text x="156" y="327" font-size="17" font-weight="700" fill="white" text-anchor="middle">C</text>
+<circle cx="199" cy="297" r="22" fill="#2d3748" stroke="white" stroke-width="2"/>
+<text x="199" y="304" font-size="17" font-weight="700" fill="white" text-anchor="middle">C</text>
+<circle cx="246" cy="320" r="22" fill="#c74646" stroke="white" stroke-width="2"/>
+<text x="246" y="327" font-size="17" font-weight="700" fill="white" text-anchor="middle">O</text>
+<circle cx="285" cy="294" r="26" fill="#2f8f5b" stroke="white" stroke-width="2"/>
+<text x="285" y="301" font-size="17" font-weight="700" fill="white" text-anchor="middle">Cl</text>
+<circle cx="128" cy="286" r="22" fill="#a0aec0" stroke="white" stroke-width="2"/>
+<text x="128" y="293" font-size="17" font-weight="700" fill="white" text-anchor="middle">H</text>
+<circle cx="198" cy="357" r="22" fill="#a0aec0" stroke="white" stroke-width="2"/>
+<text x="198" y="364" font-size="17" font-weight="700" fill="white" text-anchor="middle">H</text>
+<rect x="104" y="403" width="128" height="38" rx="16" fill="#ffffff" stroke="#2f6db2" stroke-width="1.5"/>
+<text x="168" y="428" font-size="17" font-weight="700" fill="#2f6db2" text-anchor="middle">reactant.xyz</text>
+<rect x="244" y="403" width="135" height="38" rx="16" fill="#ffffff" stroke="#2f6db2" stroke-width="1.5"/>
+<text x="311" y="428" font-size="17" font-weight="700" fill="#2f6db2" text-anchor="middle">ReactIP MLIP</text>
+<text x="469" y="207" font-size="23" font-weight="800" fill="#1f2933" text-anchor="start">2. Candidate pool</text>
+<rect x="473" y="243" width="92" height="38" rx="16" fill="#ffffff" stroke="#2f8f5b" stroke-width="1.5"/>
+<text x="519" y="268" font-size="17" font-weight="700" fill="#2f8f5b" text-anchor="middle">ADD i j</text>
+<rect x="577" y="243" width="116" height="38" rx="16" fill="#ffffff" stroke="#c74646" stroke-width="1.5"/>
+<text x="635" y="268" font-size="17" font-weight="700" fill="#c74646" text-anchor="middle">BREAK i j</text>
+<rect x="705" y="243" width="105" height="38" rx="16" fill="#ffffff" stroke="#b7791f" stroke-width="1.5"/>
+<text x="757" y="268" font-size="17" font-weight="700" fill="#b7791f" text-anchor="middle">exchange</text>
+<circle cx="481" cy="302" r="8" fill="#b7791f" stroke="white" stroke-width="2"/>
+<text x="503" y="309" font-size="18" font-weight="400" fill="#1f2933" text-anchor="start">Valence-bounded bond changes</text>
+<circle cx="481" cy="344" r="8" fill="#b7791f" stroke="white" stroke-width="2"/>
+<text x="503" y="351" font-size="18" font-weight="400" fill="#1f2933" text-anchor="start">Elementary-step complexity limits</text>
+<circle cx="481" cy="386" r="8" fill="#b7791f" stroke="white" stroke-width="2"/>
+<text x="503" y="393" font-size="18" font-weight="400" fill="#1f2933" text-anchor="start">Symmetry-reduced graph candidates</text>
+<circle cx="481" cy="428" r="8" fill="#b7791f" stroke="white" stroke-width="2"/>
+<text x="503" y="435" font-size="18" font-weight="400" fill="#1f2933" text-anchor="start">Optional exhaustive enumeration</text>
+<text x="864" y="207" font-size="23" font-weight="800" fill="#1f2933" text-anchor="start">3. SE-GSM searches</text>
+<path d="M884,315 C926,235 978,235 1018,315" fill="none" stroke="#7056b8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="884" cy="315" r="7" fill="#7056b8" stroke="white" stroke-width="2"/>
+<circle cx="916" cy="284" r="7" fill="#7056b8" stroke="white" stroke-width="2"/>
+<circle cx="952" cy="263" r="10" fill="#7056b8" stroke="white" stroke-width="2"/>
+<circle cx="987" cy="284" r="7" fill="#7056b8" stroke="white" stroke-width="2"/>
+<circle cx="1018" cy="315" r="7" fill="#7056b8" stroke="white" stroke-width="2"/>
+<text x="951" y="347" font-size="17" font-weight="400" fill="#5f6b7a" text-anchor="middle">cand_0001</text>
+<path d="M1038,315 C1080,213 1132,213 1172,315" fill="none" stroke="#7056b8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1038" cy="315" r="7" fill="#7056b8" stroke="white" stroke-width="2"/>
+<circle cx="1070" cy="277" r="7" fill="#7056b8" stroke="white" stroke-width="2"/>
+<circle cx="1106" cy="241" r="10" fill="#7056b8" stroke="white" stroke-width="2"/>
+<circle cx="1141" cy="277" r="7" fill="#7056b8" stroke="white" stroke-width="2"/>
+<circle cx="1172" cy="315" r="7" fill="#7056b8" stroke="white" stroke-width="2"/>
+<text x="1105" y="347" font-size="17" font-weight="400" fill="#5f6b7a" text-anchor="middle">cand_0002</text>
+<path d="M960,416 C1002,328 1054,328 1094,416" fill="none" stroke="#8a72d6" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="960" cy="416" r="7" fill="#8a72d6" stroke="white" stroke-width="2"/>
+<circle cx="992" cy="383" r="7" fill="#8a72d6" stroke="white" stroke-width="2"/>
+<circle cx="1028" cy="356" r="10" fill="#8a72d6" stroke="white" stroke-width="2"/>
+<circle cx="1063" cy="383" r="7" fill="#8a72d6" stroke="white" stroke-width="2"/>
+<circle cx="1094" cy="416" r="7" fill="#8a72d6" stroke="white" stroke-width="2"/>
+<text x="1027" y="448" font-size="17" font-weight="400" fill="#5f6b7a" text-anchor="middle">cand_0003</text>
+<rect x="1086" y="361" width="118" height="62" rx="14" fill="#ffffff" stroke="#7056b8" stroke-width="2"/>
+<text x="1145" y="387" font-size="22" font-weight="800" fill="#7056b8" text-anchor="middle">E, F</text>
+<text x="1145" y="412" font-size="15" font-weight="400" fill="#5f6b7a" text-anchor="middle">ReactIP</text>
+<path d="M1086,392 C1050,395 1043,355 1062,333" fill="none" stroke="#7056b8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)" stroke-dasharray="5 6"/>
+<text x="1314" y="207" font-size="23" font-weight="800" fill="#1f2933" text-anchor="start">4. Product ranking</text>
+<text x="1314" y="244" font-size="18" font-weight="700" fill="#2f8f5b"><tspan>w</tspan><tspan baseline-shift="sub" font-size="12">i</tspan><tspan> &#8733; exp(-&#916;E</tspan><tspan baseline-shift="sub" font-size="12">i</tspan><tspan>/RT)</tspan></text>
+<rect x="1314" y="281" width="294" height="42" rx="10" fill="#ffffff" stroke="#cfe4d7" stroke-width="1.5"/>
+<text x="1333" y="308" font-size="18" font-weight="800" fill="#1f2933" text-anchor="start">P1</text>
+<text x="1382" y="308" font-size="17" fill="#5f6b7a"><tspan>&#916;E = -12.4</tspan></text>
+<rect x="1502" y="294" width="48" height="14" rx="7" fill="#dbe7df" stroke="#dbe7df" stroke-width="0"/>
+<rect x="1502" y="294" width="48" height="14" rx="7" fill="#2f8f5b" stroke="#2f8f5b" stroke-width="0"/>
+<text x="1596" y="308" font-size="16" font-weight="400" fill="#2f8f5b" text-anchor="end">0.91</text>
+<rect x="1314" y="339" width="294" height="42" rx="10" fill="#ffffff" stroke="#cfe4d7" stroke-width="1.5"/>
+<text x="1333" y="366" font-size="18" font-weight="800" fill="#1f2933" text-anchor="start">P2</text>
+<text x="1382" y="366" font-size="17" fill="#5f6b7a"><tspan>&#916;E = -10.9</tspan></text>
+<rect x="1502" y="352" width="48" height="14" rx="7" fill="#dbe7df" stroke="#dbe7df" stroke-width="0"/>
+<rect x="1502" y="352" width="21" height="14" rx="7" fill="#2f8f5b" stroke="#2f8f5b" stroke-width="0"/>
+<text x="1596" y="366" font-size="16" font-weight="400" fill="#2f8f5b" text-anchor="end">0.07</text>
+<rect x="1314" y="397" width="294" height="42" rx="10" fill="#ffffff" stroke="#cfe4d7" stroke-width="1.5"/>
+<text x="1333" y="424" font-size="18" font-weight="800" fill="#1f2933" text-anchor="start">P3</text>
+<text x="1382" y="424" font-size="17" fill="#5f6b7a"><tspan>&#916;E = -8.8</tspan></text>
+<rect x="1502" y="410" width="48" height="14" rx="7" fill="#dbe7df" stroke="#dbe7df" stroke-width="0"/>
+<rect x="1502" y="410" width="9" height="14" rx="7" fill="#2f8f5b" stroke="#2f8f5b" stroke-width="0"/>
+<text x="1596" y="424" font-size="16" font-weight="400" fill="#2f8f5b" text-anchor="end">0.02</text>
+<text x="1314" y="454" font-size="15" font-weight="400" fill="#5f6b7a" text-anchor="start">Relative scores, not yields.</text>
+<text x="104" y="587" font-size="23" font-weight="800" fill="#1f2933" text-anchor="start">Quality controls</text>
+<rect x="104" y="633" width="257" height="42" rx="12" fill="#edf2f7" stroke="#d7dee8" stroke-width="1"/>
+<circle cx="128" cy="654" r="8" fill="#7056b8" stroke="white" stroke-width="2"/>
+<text x="146" y="660" font-size="17" font-weight="400" fill="#1f2933" text-anchor="start">Path quality gate</text>
+<rect x="104" y="690" width="257" height="42" rx="12" fill="#edf2f7" stroke="#d7dee8" stroke-width="1"/>
+<circle cx="128" cy="711" r="8" fill="#c74646" stroke="white" stroke-width="2"/>
+<text x="146" y="717" font-size="17" font-weight="400" fill="#1f2933" text-anchor="start">Out-of-domain guards</text>
+<rect x="104" y="747" width="257" height="42" rx="12" fill="#edf2f7" stroke="#d7dee8" stroke-width="1"/>
+<circle cx="128" cy="768" r="8" fill="#2f8f5b" stroke="white" stroke-width="2"/>
+<text x="146" y="774" font-size="17" font-weight="400" fill="#1f2933" text-anchor="start">Duplicate product merge</text>
+<rect x="104" y="804" width="257" height="42" rx="12" fill="#edf2f7" stroke="#d7dee8" stroke-width="1"/>
+<circle cx="128" cy="825" r="8" fill="#2f6db2" stroke="white" stroke-width="2"/>
+<text x="146" y="831" font-size="17" font-weight="400" fill="#1f2933" text-anchor="start">TS frequency check</text>
+<rect x="104" y="861" width="257" height="42" rx="12" fill="#edf2f7" stroke="#d7dee8" stroke-width="1"/>
+<circle cx="128" cy="882" r="8" fill="#b7791f" stroke="white" stroke-width="2"/>
+<text x="146" y="888" font-size="17" font-weight="400" fill="#1f2933" text-anchor="start">Null-reaction exclusion</text>
+<text x="104" y="924" font-size="16" font-weight="400" fill="#5f6b7a" text-anchor="start">Low-quality candidates are</text>
+<text x="104" y="946" font-size="16" font-weight="400" fill="#5f6b7a" text-anchor="start">recorded, not ranked.</text>
+<text x="469" y="587" font-size="23" font-weight="800" fill="#1f2933" text-anchor="start">Recursive multi-step expansion</text>
+<text x="469" y="621" font-size="18" font-weight="400" fill="#5f6b7a" text-anchor="start">Top-k products seed next iterations.</text>
+<line x1="565" y1="765" x2="690" y2="700" stroke="#aeb8c5" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow)"/>
+<line x1="565" y1="765" x2="690" y2="830" stroke="#aeb8c5" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow)"/>
+<line x1="750" y1="700" x2="900" y2="665" stroke="#aeb8c5" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow)"/>
+<line x1="750" y1="700" x2="900" y2="735" stroke="#aeb8c5" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow)"/>
+<line x1="750" y1="830" x2="900" y2="805" stroke="#aeb8c5" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow)"/>
+<line x1="750" y1="830" x2="900" y2="875" stroke="#aeb8c5" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow)"/>
+<line x1="960" y1="665" x2="1085" y2="765" stroke="#aeb8c5" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow)"/>
+<line x1="960" y1="735" x2="1085" y2="765" stroke="#aeb8c5" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow)"/>
+<line x1="960" y1="805" x2="1085" y2="765" stroke="#aeb8c5" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow)"/>
+<line x1="960" y1="875" x2="1085" y2="765" stroke="#aeb8c5" stroke-width="2.5" stroke-linecap="round" marker-end="url(#arrow)"/>
+<circle cx="535" cy="765" r="30" fill="#ffffff" stroke="#2f6db2" stroke-width="3"/>
+<text x="535" y="771" font-size="16" font-weight="800" fill="#2f6db2" text-anchor="middle">root</text>
+<circle cx="720" cy="700" r="30" fill="#ffffff" stroke="#2f8f5b" stroke-width="3"/>
+<text x="720" y="706" font-size="16" font-weight="800" fill="#2f8f5b" text-anchor="middle">P1</text>
+<circle cx="720" cy="830" r="30" fill="#ffffff" stroke="#2f8f5b" stroke-width="3"/>
+<text x="720" y="836" font-size="16" font-weight="800" fill="#2f8f5b" text-anchor="middle">P2</text>
+<circle cx="930" cy="665" r="30" fill="#ffffff" stroke="#7056b8" stroke-width="3"/>
+<text x="930" y="671" font-size="16" font-weight="800" fill="#7056b8" text-anchor="middle">P1a</text>
+<circle cx="930" cy="735" r="30" fill="#ffffff" stroke="#7056b8" stroke-width="3"/>
+<text x="930" y="741" font-size="16" font-weight="800" fill="#7056b8" text-anchor="middle">P1b</text>
+<circle cx="930" cy="805" r="30" fill="#ffffff" stroke="#7056b8" stroke-width="3"/>
+<text x="930" y="811" font-size="16" font-weight="800" fill="#7056b8" text-anchor="middle">P2a</text>
+<circle cx="930" cy="875" r="30" fill="#ffffff" stroke="#7056b8" stroke-width="3"/>
+<text x="930" y="881" font-size="16" font-weight="800" fill="#7056b8" text-anchor="middle">P2b</text>
+<circle cx="1115" cy="765" r="30" fill="#ffffff" stroke="#2f8f5b" stroke-width="3"/>
+<text x="1115" y="771" font-size="16" font-weight="800" fill="#2f8f5b" text-anchor="middle">ranked</text>
+<rect x="468" y="857" width="150" height="38" rx="16" fill="#fff4dc" stroke="#b7791f" stroke-width="1.5"/>
+<text x="543" y="882" font-size="17" font-weight="700" fill="#b7791f" text-anchor="middle">sample-count N</text>
+<rect x="468" y="901" width="150" height="38" rx="16" fill="#e6f5ed" stroke="#2f8f5b" stroke-width="1.5"/>
+<text x="543" y="926" font-size="17" font-weight="700" fill="#2f8f5b" text-anchor="middle">resample top-k</text>
+<text x="1314" y="587" font-size="23" font-weight="800" fill="#1f2933" text-anchor="start">Outputs for analysis</text>
+<rect x="1314" y="617" width="302" height="58" rx="12" fill="#edf2f7" stroke="#d7dee8" stroke-width="1"/>
+<text x="1338" y="653" font-size="15" font-weight="700" fill="#1f2933" text-anchor="start">candidate_search_summary.json</text>
+<rect x="1314" y="703" width="302" height="42" rx="10" fill="#ffffff" stroke="#d7dee8" stroke-width="1"/>
+<circle cx="1338" cy="724" r="7" fill="#2f8f5b" stroke="white" stroke-width="2"/>
+<text x="1356" y="730" font-size="17" font-weight="400" fill="#1f2933" text-anchor="start">ranked table</text>
+<rect x="1314" y="761" width="302" height="42" rx="10" fill="#ffffff" stroke="#d7dee8" stroke-width="1"/>
+<circle cx="1338" cy="782" r="7" fill="#2f8f5b" stroke="white" stroke-width="2"/>
+<text x="1356" y="788" font-size="17" font-weight="400" fill="#1f2933" text-anchor="start">population plot</text>
+<rect x="1314" y="819" width="302" height="42" rx="10" fill="#ffffff" stroke="#d7dee8" stroke-width="1"/>
+<circle cx="1338" cy="840" r="7" fill="#7056b8" stroke="white" stroke-width="2"/>
+<text x="1356" y="846" font-size="17" font-weight="400" fill="#1f2933" text-anchor="start">2D reaction network</text>
+<rect x="1314" y="877" width="302" height="42" rx="10" fill="#ffffff" stroke="#d7dee8" stroke-width="1"/>
+<circle cx="1338" cy="898" r="7" fill="#2f6db2" stroke="white" stroke-width="2"/>
+<text x="1356" y="904" font-size="17" font-weight="400" fill="#1f2933" text-anchor="start">pathway energy diagram</text>
+<circle cx="1540" cy="879" r="15" fill="#2f6db2" stroke="white" stroke-width="2"/>
+<circle cx="1506" cy="919" r="15" fill="#2f8f5b" stroke="white" stroke-width="2"/>
+<circle cx="1576" cy="919" r="15" fill="#2f8f5b" stroke="white" stroke-width="2"/>
+<line x1="1540" y1="879" x2="1506" y2="919" stroke="#9aa6b2" stroke-width="2" stroke-linecap="round"/>
+<line x1="1540" y1="879" x2="1576" y2="919" stroke="#9aa6b2" stroke-width="2" stroke-linecap="round"/>
+</g>
+<g id="layer_footer" inkscape:groupmode="layer" inkscape:label="Footer notes">
+<text x="80" y="1040" font-size="19" font-weight="400" fill="#1f2933" text-anchor="start">Core data flow: reactant geometry -&gt; candidate bond changes -&gt; one SE-GSM run per candidate -&gt; accepted product endpoints -&gt; ranked products and</text>
+<text x="80" y="1066" font-size="19" font-weight="400" fill="#1f2933" text-anchor="start">pathway figures.</text>
+<text x="80" y="1110" font-size="17" font-weight="400" fill="#5f6b7a" text-anchor="start">Editable master: text and shapes are native SVG objects; generated by figures/reactip_figure1_workflow.py.</text>
+</g>
+</svg>

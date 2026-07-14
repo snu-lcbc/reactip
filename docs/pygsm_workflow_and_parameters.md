@@ -27,14 +27,16 @@ All code citations are to the local pyGSM checkout
 | `--optimizer` | `eigenvector_follow` | `eigenvector_follow` | Required to actually **find** a transition state (`--rtype 1/2`). |
 | `--rtype` | `2` | `2` (find + climb) | Grow, locate the peak, then climb it to a saddle. |
 
-> **As of the GUI-integration update, the CLI defaults now MATCH the validated
-> configuration** (`--coord-type DLC --max-force 500 --num-nodes 30
-> --sample-min-quality completed`). Previously the defaults were `TRIC`,
-> `--max-force 100`, `--num-nodes 20`, `--sample-min-quality converged`, which is
-> what produced the force-threshold errors and the `0/10` result in the GUI
-> team's Diels–Alder test. Every benchmark, demo, and production run in `runs/`
-> uses the DLC configuration. All values remain overridable on the command line;
-> the recipes in [§7](#7-recommended-configurations-recipes) still apply.
+> **The validated configuration** (`--coord-type DLC --max-force 500
+> --num-nodes 30 --sample-min-quality completed`) **is now the default at every
+> entry point** — the `run_se_gsm.py` CLI, the `reactip.se_gsm` library API and
+> module CLI, and `ReactIPCalculator` itself (single-sourced in
+> `reactip/defaults.py`). Previously the defaults were `TRIC`, `--max-force
+> 100`, `--num-nodes 20`, `--sample-min-quality converged`, which is what
+> produced the force-threshold errors and the `0/10` result in the GUI team's
+> Diels–Alder test. Every benchmark, demo, and production run in `runs/` uses
+> the DLC configuration. All values remain overridable on the command line; the
+> recipes in [§7](#7-recommended-configurations-recipes) still apply.
 
 Empirical footing (survey of 1032 run summaries in `runs/`):
 

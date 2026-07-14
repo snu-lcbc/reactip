@@ -1,0 +1,34 @@
+{
+  "reactant": "/home/alatoo/projects/ml_potentials/workdir_reactip/reactip/examples/accident/ethanol_o2.xyz",
+  "channel": "combustion (H-abstraction by O2 / O2 addition / beta-scission)",
+  "sets": [
+    [
+      [
+        "BREAK",
+        1,
+        5
+      ],
+      [
+        "ADD",
+        10,
+        5
+      ]
+    ],
+    [
+      [
+        "BREAK",
+        1,
+        5
+      ],
+      [
+        "ADD",
+        11,
+        5
+      ]
+    ]
+  ],
+  "annotations": [
+    "H-abstraction by O2: break C1-H5 (alpha-to-heteroatom), form O10-H5",
+    "H-abstraction by O2: break C1-H5 (alpha-to-heteroatom), form O11-H5"
+  ]
+}

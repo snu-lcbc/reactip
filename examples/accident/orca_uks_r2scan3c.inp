@@ -1,0 +1,5 @@
+! UKS r2SCAN-3c EnGrad
+%scf
+MaxIter 300
+end
+%maxcore 3000

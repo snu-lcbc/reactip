@@ -1,0 +1,34 @@
+{
+  "reactant": "/home/alatoo/projects/ml_potentials/workdir_reactip/reactip/examples/accident/methane_o2.xyz",
+  "channel": "combustion (H-abstraction by O2 / O2 addition / beta-scission)",
+  "sets": [
+    [
+      [
+        "BREAK",
+        1,
+        2
+      ],
+      [
+        "ADD",
+        6,
+        2
+      ]
+    ],
+    [
+      [
+        "BREAK",
+        1,
+        2
+      ],
+      [
+        "ADD",
+        7,
+        2
+      ]
+    ]
+  ],
+  "annotations": [
+    "H-abstraction by O2: break C1-H2 (aliphatic), form O6-H2",
+    "H-abstraction by O2: break C1-H2 (aliphatic), form O7-H2"
+  ]
+}

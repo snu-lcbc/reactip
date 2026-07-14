@@ -1,53 +1,57 @@
 #!/bin/bash
+# SE-GSM production template. Adapt the #SBATCH headers to your scheduler;
+# request one GPU (pyGSM is single-process, so more than one is wasted).
+#
+# Usage:
+#   sbatch run_se_gsm.slurm [model-path]
+#
+# The string settings below are the validated production configuration used
+# for every benchmark and case-study run in the paper (30 nodes, DLC
+# coordinates, 500 eV/A force guard are the run_se_gsm.py defaults).
 #SBATCH --job-name=reactip_se_gsm
 #SBATCH --output=logs/reactip_se_gsm_%j.out
-#SBATCH --account=gpu
-#SBATCH --partition=gpu-4farm
+#SBATCH --partition=g4090
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=8
-#SBATCH --gres=gpu:4
-#SBATCH --mem=32G
-#SBATCH --time=4:00:00
+#SBATCH --gres=gpu:1
 
 set -euo pipefail
 
 REACTIP_ROOT="${SLURM_SUBMIT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
-PYGSM_DIR="${REACTIP_PYGSM_DIR:-$REACTIP_ROOT/../se-gsm/pyGSM}"
-ENV_NAME="${REACTIP_ENV:-allegro}"
-MODEL_PATH="${1:-${REACTIP_MODEL:-}}"
-
-if [[ -z "$MODEL_PATH" ]]; then
-    echo "ERROR: pass a model path as the first sbatch argument or set REACTIP_MODEL."
-    exit 2
-fi
+ENV_NAME="${REACTIP_ENV:-reactip}"
+MODEL_PATH="${1:-${REACTIP_MODEL:-$REACTIP_ROOT/models/model_e1f9_l2_f32.nequip.zip}}"
 
 cd "$REACTIP_ROOT"
 mkdir -p logs
 
-eval "$(conda shell.bash hook)"
-conda activate "$ENV_NAME"
+# Prefer direct PATH setup over `conda activate` (which can hang on some
+# compute nodes).
+export PATH="$HOME/anaconda3/envs/$ENV_NAME/bin:$PATH"
+export LD_LIBRARY_PATH="$HOME/anaconda3/envs/$ENV_NAME/lib:${LD_LIBRARY_PATH:-}"
+# Only needed when pyGSM is not pip-installed in the environment:
+if [[ -n "${REACTIP_PYGSM_DIR:-}" ]]; then
+    export PYTHONPATH="$REACTIP_PYGSM_DIR:${PYTHONPATH:-}"
+fi
 
-export PYTHONPATH="$PYGSM_DIR:${PYTHONPATH:-}"
 export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-8}"
 export MKL_NUM_THREADS="${SLURM_CPUS_PER_TASK:-8}"
 export TORCH_FLOAT32_MATMUL_PRECISION=high
 
-# Use only one GPU for SE-GSM (pyGSM is single-process).
-if [[ "${CUDA_VISIBLE_DEVICES:-}" == *,* ]]; then
-    export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES%%,*}"
-fi
-
 nvidia-smi -L || true
 
+# Production string settings: 30 nodes / 100 growth iterations / 20 optimizer
+# steps per cycle, DLC coordinates, find-and-climb (rtype 2), 500 eV/A force
+# guard — these are the run_se_gsm.py defaults, spelled out here for clarity.
 python run_se_gsm.py \
     --model  "$MODEL_PATH" \
     --xyz    examples/benchmark_cases/butadiene_ethylene_diels_alder__C6H10/reactant.xyz \
     --isomers examples/benchmark_cases/butadiene_ethylene_diels_alder__C6H10/isomers.txt \
     --device cuda \
-    --num-nodes 12 \
-    --max-iters 15 \
-    --max-opt-steps 10 \
+    --num-nodes 30 \
+    --max-iters 100 \
+    --max-opt-steps 20 \
+    --coord-type DLC \
     --optimizer eigenvector_follow \
     --rtype 2 \
-    --output-dir "gsm_runs/${SLURM_JOB_ID}"
+    --output-dir "runs/se_gsm_${SLURM_JOB_ID}"

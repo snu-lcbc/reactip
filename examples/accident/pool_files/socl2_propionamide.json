@@ -1,0 +1,12 @@
+{
+  "reactant": "/home/alatoo/projects/ml_potentials/workdir_reactip/reactip/examples/accident/socl2/socl2_propionamide.xyz",
+  "channel": "propionamide + SOCl2 -> O-sulfinyl imidate + HCl (6-membered concerted activation)",
+  "sets": [
+    [["ADD",5,14],["BREAK",14,15],["BREAK",4,11],["ADD",11,15]],
+    [["ADD",5,14],["BREAK",14,15]]
+  ],
+  "annotations": [
+    "concerted 6-ring O-sulfinylation: carbonyl O attacks S, S-Cl breaks, N-H proton transfers to departing Cl (-> O-sulfinyl imidate + HCl)",
+    "nucleophilic step only: carbonyl O->S addition + S-Cl cleavage (Vilsmeier-type activation)"
+  ]
+}

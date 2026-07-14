@@ -1,0 +1,21 @@
+{
+  "reactant": "/home/alatoo/projects/ml_potentials/workdir_reactip/reactip/examples/accident/socl2/socl2_water.xyz",
+  "channel": "H2O + SOCl2 hydrolysis (EXTRAPOLATIVE: sulfur)",
+  "sets": [
+    [
+      [
+        "ADD",
+        5,
+        2
+      ],
+      [
+        "BREAK",
+        2,
+        3
+      ]
+    ]
+  ],
+  "annotations": [
+    "water O attacks S, one S-Cl breaks (hydrolysis -> HOSOCl)"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "reactant": "/home/alatoo/projects/ml_potentials/workdir_reactip/reactip/examples/accident/styrene_dimers/AH_dimer.xyz",
+  "channel": "retro-Diels-Alder (C16H16 -> 2 C8H8)",
+  "sets": [
+    [
+      [
+        "BREAK",
+        6,
+        5
+      ],
+      [
+        "BREAK",
+        14,
+        7
+      ]
+    ]
+  ],
+  "annotations": [
+    "retro-Diels-Alder: AH dimer -> 2 styrene"
+  ]
+}

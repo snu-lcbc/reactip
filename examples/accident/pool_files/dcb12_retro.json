@@ -1,0 +1,21 @@
+{
+  "reactant": "/home/alatoo/projects/ml_potentials/workdir_reactip/reactip/examples/accident/styrene_dimers/dcb12_cis.xyz",
+  "channel": "retro-[2+2] cycloreversion (C16H16 -> 2 C8H8)",
+  "sets": [
+    [
+      [
+        "BREAK",
+        8,
+        5
+      ],
+      [
+        "BREAK",
+        7,
+        6
+      ]
+    ]
+  ],
+  "annotations": [
+    "retro-[2+2]: 1,2-diphenylcyclobutane -> 2 styrene"
+  ]
+}

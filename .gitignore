@@ -14,22 +14,37 @@ dist/
 .ipynb_checkpoints/
 .codex
 .agents/
+.claude/
 .env
 README copy*.md
 
-# Legacy local-only demo/example entrypoints and notebooks
+# Local-only scratch, one-off drivers, and internal notes
+_tmp_*
 demo_*.py
 example_*.py
 demo_*.ipynb
 example_*.ipynb
 docs/*demo*.ipynb
 docs/*example*.ipynb
+docs/METHODS.md
+docs/results_analysis_agent.md
+docs/sampled_product_search.md
+docs/sampled_search_workflow.md
+CHANGES.md
+baseline_tests.txt
+molecule.xyz
+$WS/
+scripts/bin/
 
 # Runtime outputs and local research/report artifacts
 logs/
+slurm_logs/
 runs/
-tests/*
-!tests/test_sampled_search.py
+vib/
+.tmp/
+gui_intergration/
+rdkit_molecule_images/
+torchinductor_*/
 *.out
 slurm-*.out
 reactip_report_*/
@@ -37,6 +52,8 @@ reactip_presentation_*/
 benchmark/
 backups/
 models_backup/
+*.tar.gz
+S[0-9]_*_candidate_search_summary.json
 
 # Local model/checkpoint/archive artifacts. Keep the documented bundled models tracked.
 models/*.ckpt
