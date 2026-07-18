@@ -48,9 +48,68 @@ sys.path.insert(0, str(REPO_ROOT))
 # Reuse the production single-run reporting path (chdir, model reuse, verify_ts,
 # summary.json, graceful error capture) and the bond-graph helpers.
 from run_se_gsm import run_with_reporting, _write_product_xyz_from_summary  # noqa: E402
+from reactip.defaults import DEFAULT_MAX_ABS_ENERGY, DEFAULT_MAX_FORCE  # noqa: E402
 from reactip.sampling import bond_signature, count_bond_changes  # noqa: E402
 
 CHEMICAL_SYMBOLS = ("H", "C", "N", "O", "F", "S", "Cl", "Br")
+
+
+class XTBAdapterCalculator:
+    """ReactIPCalculator-compatible adapter over GFN2-xTB (xtb-python).
+
+    Implements the one method the ReactIPLoT boundary uses —
+    ``calculate(atoms) -> {"energy": eV, "forces": eV/A}`` — plus the same
+    non-finite/threshold guards as ``ReactIPCalculator._validate``, so SE-GSM,
+    finite-difference TS verification, and every downstream benchmark metric
+    run unchanged on the semiempirical baseline engine.
+    """
+
+    def __init__(
+        self,
+        method: str = "GFN2-xTB",
+        max_force: float = DEFAULT_MAX_FORCE,
+        max_abs_energy: float = DEFAULT_MAX_ABS_ENERGY,
+    ) -> None:
+        from xtb.ase.calculator import XTB
+
+        self.method = method
+        self._max_force = max_force
+        self._max_abs_energy = max_abs_energy
+        self._xtb_cls = XTB
+
+    def calculate(self, atoms=None, properties=None, system_changes=None) -> dict:
+        from ase.calculators.calculator import CalculationFailed
+
+        work = atoms.copy()
+        # Fresh xtb calculator per point: xtb-python caches the previous
+        # geometry's wavefunction and can hard-fail on large geometry jumps.
+        work.calc = self._xtb_cls(method=self.method)
+        try:
+            energy = float(work.get_potential_energy())
+            forces = np.asarray(work.get_forces(), dtype=float)
+        except _ReactionTimeout:
+            raise  # the per-reaction SIGALRM must reach the harness untouched
+        except Exception as exc:
+            raise CalculationFailed(
+                f"{self.method} single point failed: {exc.__class__.__name__}: {exc}"
+            ) from exc
+        if not math.isfinite(energy):
+            raise CalculationFailed(f"{self.method}: energy is not finite ({energy})")
+        if self._max_abs_energy is not None and abs(energy) > self._max_abs_energy:
+            raise CalculationFailed(
+                f"{self.method}: |energy| = {abs(energy):.1f} exceeds threshold "
+                f"{self._max_abs_energy}"
+            )
+        if not np.all(np.isfinite(forces)):
+            raise CalculationFailed(f"{self.method}: forces contain NaN or Inf")
+        if self._max_force is not None:
+            fmax = float(np.max(np.abs(forces)))
+            if fmax > self._max_force:
+                raise CalculationFailed(
+                    f"{self.method}: max force component = {fmax:.1f} exceeds "
+                    f"threshold {self._max_force}"
+                )
+        return {"energy": energy, "forces": forces}
 
 
 class _ReactionTimeout(Exception):
@@ -169,6 +228,7 @@ def run_one_reaction(
     timeout_s: int,
     bond_scale: float,
     export_artifacts: bool = True,
+    engine: str = "reactip",
 ) -> dict:
     rid = reaction["id"]
     rdir = Path(reaction["_dir"])
@@ -182,6 +242,7 @@ def run_one_reaction(
 
     record: dict = {
         "id": rid,
+        "engine": engine,
         "reactant_name": reaction.get("reactant_name"),
         "formula": reaction.get("formula"),
         "n_atoms": int(reaction["n_atoms"]) if reaction.get("n_atoms") else None,
@@ -298,7 +359,14 @@ def build_calculator(model_path: Path, fallback: Path | None, device: str,
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--model", required=True)
+    ap.add_argument(
+        "--engine",
+        default="reactip",
+        choices=["reactip", "xtb"],
+        help="Energy/force engine: the ReactIP MLIP (default) or the GFN2-xTB "
+             "semiempirical baseline (same SE-GSM settings, same scoring).",
+    )
+    ap.add_argument("--model", default=None, help="Model path (required for --engine reactip).")
     ap.add_argument("--fallback-model", default=None, help="Tried if --model fails to load (e.g. portable .zip).")
     ap.add_argument("--dataset", required=True, help="gsm_reaction_dataset root (has manifest.csv + zimmerman2013/).")
     ap.add_argument("--out", required=True, help="Output root for runs + shard JSONL.")
@@ -315,10 +383,10 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--max-opt-steps", type=int, default=20)
     ap.add_argument("--conv-tol", type=float, default=0.0005)
     ap.add_argument("--optimizer", default="eigenvector_follow")
-    ap.add_argument("--coord-type", default="TRIC")
+    ap.add_argument("--coord-type", default="DLC")
     ap.add_argument("--rtype", type=int, default=2)
-    ap.add_argument("--max-force", type=float, default=100.0)
-    ap.add_argument("--max-abs-energy", type=float, default=10000.0)
+    ap.add_argument("--max-force", type=float, default=DEFAULT_MAX_FORCE)
+    ap.add_argument("--max-abs-energy", type=float, default=DEFAULT_MAX_ABS_ENERGY)
     # String-growth knobs — smaller dqmag-max grows the string more gradually,
     # reducing the optimizer overshoot into atomic clashes that trips the force guard.
     ap.add_argument("--dqmag-max", type=float, default=0.8, help="Max node-addition step along the driving coordinate.")
@@ -354,11 +422,20 @@ def main(argv: list[str] | None = None) -> None:
     if args.list or not reactions:
         return
 
-    model_path = Path(args.model).resolve()
-    fallback = Path(args.fallback_model).resolve() if args.fallback_model else None
-    calculator, used_model = build_calculator(
-        model_path, fallback, args.device, args.max_force, args.max_abs_energy
-    )
+    if args.engine == "xtb":
+        calculator = XTBAdapterCalculator(
+            max_force=args.max_force, max_abs_energy=args.max_abs_energy
+        )
+        used_model = "GFN2-xTB"
+        print("[model] GFN2-xTB baseline engine (xtb-python)", flush=True)
+    else:
+        if not args.model:
+            ap.error("--model is required for --engine reactip")
+        model_path = Path(args.model).resolve()
+        fallback = Path(args.fallback_model).resolve() if args.fallback_model else None
+        calculator, used_model = build_calculator(
+            model_path, fallback, args.device, args.max_force, args.max_abs_energy
+        )
 
     se_gsm_kwargs = dict(
         device=args.device,
@@ -392,6 +469,7 @@ def main(argv: list[str] | None = None) -> None:
                     timeout_s=args.timeout,
                     bond_scale=args.bond_scale,
                     export_artifacts=args.export_artifacts,
+                    engine=args.engine,
                 )
             except Exception as exc:  # noqa: BLE001 -- never let one reaction kill the shard
                 record = {

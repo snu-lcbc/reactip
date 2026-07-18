@@ -19,7 +19,7 @@ dist/
 README copy*.md
 
 # Local-only scratch, one-off drivers, and internal notes
-_tmp_*
+_tmp*
 demo_*.py
 example_*.py
 demo_*.ipynb

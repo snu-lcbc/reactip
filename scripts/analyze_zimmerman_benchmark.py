@@ -17,6 +17,7 @@ import json
 import math
 import os
 import statistics
+import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -30,6 +31,11 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
+
+# Repo root on sys.path: visualize.py (loaded standalone by _load_viz) imports
+# the shared radii from reactip.sampling, and the 2D worked-example panels use
+# reactip.pathway_2d. Both are torch-free (the package __init__ is lazy).
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 # Reaction-family labels keyed by reactant tag in the directory name.
 FAMILY_LABELS = {
@@ -379,7 +385,7 @@ def fig_rmsd_hist(records: list[dict], m: dict, path: Path, showcase_id: str | N
         ax.axvline(med, color=ACCENT_RED, ls="--", lw=1.4,
                    label=f"median {med:.2f} Å  ·  {m['rmsd_le'][0.5]}/{len(items)} ≤0.5 Å  ·  "
                          f"{m['rmsd_le'][1.0]}/{len(items)} ≤1.0 Å")
-        ax.legend(loc="lower right", fontsize=9)
+        ax.legend(loc="upper right", fontsize=9)
         ax.set_xlim(0, max(v for _, _, v in items) * 1.18)
     ax.set_xlabel("heavy-atom RMSD from DFT transition state (Å)")
     ax.set_title("Geometric accuracy of each located transition state")
@@ -457,11 +463,92 @@ def _load_viz():
     return mod
 
 
+def _frame_to_xyz_file(frame, path: Path) -> None:
+    lines = [str(len(frame.symbols)), "worked-example node"]
+    for s, (x, y, z) in zip(frame.symbols, frame.coords):
+        lines.append(f"{s} {x:.6f} {y:.6f} {z:.6f}")
+    Path(path).write_text("\n".join(lines) + "\n")
+
+
+def _crop_rgba_to_content(img, pad: int = 10):
+    """Trim the white margins RDKit leaves around a drawn molecule."""
+    rgb = img[..., :3]
+    alpha = img[..., 3] if img.shape[-1] == 4 else None
+    content = rgb.min(axis=-1) < 250
+    if alpha is not None:
+        content &= alpha > 0
+    ys, xs = np.where(content)
+    if ys.size == 0:
+        return img
+    y0 = max(int(ys.min()) - pad, 0)
+    y1 = min(int(ys.max()) + pad, img.shape[0] - 1)
+    x0 = max(int(xs.min()) - pad, 0)
+    x1 = min(int(xs.max()) + pad, img.shape[1] - 1)
+    return img[y0:y1 + 1, x0:x1 + 1]
+
+
+def _worked_example_2d_images(viz, frames, sel):
+    """2D skeletal (RDKit) depictions of the selected nodes, or None.
+
+    Bond changes are derived from the reactant/product bond graphs of the
+    actual search geometries (1.20x covalent radii, the sampler's rule):
+    breaking bonds are marked red on the reactant and transition state,
+    forming bonds green on the transition state and product. Returns None if
+    RDKit is unavailable or any panel fails perception, so the caller can fall
+    back to the 3D rendering.
+    """
+    import tempfile
+
+    try:
+        from reactip.pathway_2d import _mol_to_image, _perceive
+    except Exception:
+        return None
+
+    by_label = {lab: i for i, lab, _ in sel}
+    r_i = by_label.get("Reactant")
+    p_i = by_label.get("Product")
+    if r_i is None or p_i is None:
+        return None
+    r_bonds = {tuple(b) for b in viz.infer_bonds(frames[r_i])}
+    p_bonds = {tuple(b) for b in viz.infer_bonds(frames[p_i])}
+    formed = sorted(p_bonds - r_bonds)
+    broken = sorted(r_bonds - p_bonds)
+
+    images = []
+    with tempfile.TemporaryDirectory() as td:
+        for i, lab, _col in sel:
+            xyz_path = Path(td) / f"node_{i}.xyz"
+            _frame_to_xyz_file(frames[i], xyz_path)
+            try:
+                mol, mode = _perceive(xyz_path)
+            except Exception:
+                return None
+            if mol is None:
+                return None
+            if lab == "Reactant":
+                hf, hb = [], broken
+            elif lab == "Product":
+                hf, hb = formed, []
+            else:  # transition state: show both changes
+                hf, hb = formed, broken
+            try:
+                img = _mol_to_image(
+                    mol, mode, hf, hb, size=(560, 460),
+                    highlight_radius=0.15, highlight_bond_width_mult=5,
+                )
+                images.append(_crop_rgba_to_content(img))
+            except Exception:
+                return None
+    return images
+
+
 def fig_worked_example(case_dir: Path, summary: dict, path: Path, *, title: str) -> bool:
     """Paper-style worked example (cf. Zimmerman Fig. 3/5): reactant, transition
-    state and product structures above the energy profile the search traced
-    along the reaction coordinate, with the barrier, reaction energy and the
-    imaginary frequency annotated."""
+    state and product as 2D skeletal structures (bonds forming along the step
+    green, bonds breaking red; RDKit depiction of the actual search geometries)
+    above the energy profile the search traced along the reaction coordinate,
+    with the barrier, reaction energy and the imaginary frequency annotated.
+    Falls back to 3D ball-and-stick panels when 2D perception fails."""
     viz = _load_viz()
     traj = Path(case_dir) / "opt_converged_000.xyz"
     energies = summary.get("energies") or []
@@ -501,15 +588,31 @@ def fig_worked_example(case_dir: Path, summary: dict, path: Path, *, title: str)
            (int(tn) if tn is not None else None, "Transition state", "#c0392b"),
            (min(pn, nN - 1), "Product", "#1b9e57")]
     sel = [(i, l, c) for i, l, c in sel if isinstance(i, int) and 0 <= i < nN]
-    center, radius = viz.world_extent([frames[i] for i, _, _ in sel])
+
+    images_2d = _worked_example_2d_images(viz, frames, sel)
 
     import matplotlib.gridspec as gridspec
-    fig = plt.figure(figsize=(9.4, 6.8))
-    gs = gridspec.GridSpec(2, 3, height_ratios=[1.12, 1.0], hspace=0.05, wspace=0.03)
+    fig = plt.figure(figsize=(7.4, 6.9))
+    gs = gridspec.GridSpec(2, 3, height_ratios=[1.0, 1.0], hspace=0.12, wspace=0.04)
     for k, (i, lab, col) in enumerate(sel):
         ax = fig.add_subplot(gs[0, k])
-        viz.render_structure(ax, frames[i], center=center, world_radius=radius, shade=True)
-        ax.set_title(lab, fontsize=12, color=col, fontweight="bold", pad=1)
+        if images_2d is not None:
+            ax.imshow(images_2d[k])
+            ax.set_xticks([])
+            ax.set_yticks([])
+            for spine in ax.spines.values():
+                spine.set_visible(False)
+            if lab.startswith("Transition"):
+                from matplotlib.patches import Rectangle
+                ax.add_patch(Rectangle(
+                    (0.01, 0.01), 0.98, 0.98, transform=ax.transAxes,
+                    fill=False, edgecolor="#c0392b", linestyle=(0, (4, 3)),
+                    linewidth=1.2, clip_on=False,
+                ))
+        else:
+            center, radius = viz.world_extent([frames[i] for i, _, _ in sel])
+            viz.render_structure(ax, frames[i], center=center, world_radius=radius, shade=True)
+        ax.set_title(lab, fontsize=12, color=col, fontweight="bold", pad=3)
 
     axp = fig.add_subplot(gs[1, :])
     x = list(range(len(energies)))
@@ -543,6 +646,11 @@ def fig_worked_example(case_dir: Path, summary: dict, path: Path, *, title: str)
     yhi = max(energies + [barrier or 0]) * 1.15 + 5
     ylo = min(energies + [dE or 0]) - 8
     axp.set_ylim(ylo, yhi)
+    # Center and narrow the profile so the sparse string nodes do not look
+    # stretched across the full width of the structure row.
+    pos = axp.get_position()
+    w = pos.width * 0.74
+    axp.set_position([pos.x0 + (pos.width - w) / 2.0, pos.y0, w, pos.height])
     fig.suptitle(title, fontsize=13, y=0.99)
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
