@@ -534,7 +534,8 @@ def _worked_example_2d_images(viz, frames, sel):
             try:
                 img = _mol_to_image(
                     mol, mode, hf, hb, size=(560, 460),
-                    highlight_radius=0.15, highlight_bond_width_mult=5,
+                    highlight_radius=0.14, highlight_bond_width_mult=4,
+                    highlight_alpha=0.45,
                 )
                 images.append(_crop_rgba_to_content(img))
             except Exception:
@@ -542,13 +543,19 @@ def _worked_example_2d_images(viz, frames, sel):
     return images
 
 
-def fig_worked_example(case_dir: Path, summary: dict, path: Path, *, title: str) -> bool:
+def fig_worked_example(
+    case_dir: Path, summary: dict, path: Path, *, title: str,
+    dft_profile: list | None = None,
+) -> bool:
     """Paper-style worked example (cf. Zimmerman Fig. 3/5): reactant, transition
     state and product as 2D skeletal structures (bonds forming along the step
     green, bonds breaking red; RDKit depiction of the actual search geometries)
     above the energy profile the search traced along the reaction coordinate,
     with the barrier, reaction energy and the imaginary frequency annotated.
-    Falls back to 3D ball-and-stick panels when 2D perception fails."""
+    ``dft_profile`` (kcal/mol relative to the reactant node, one value per
+    string node, None entries allowed) overlays reference single-point energies
+    on the MLIP profile. Sized for half-page inclusion. Falls back to 3D
+    ball-and-stick panels when 2D perception fails."""
     viz = _load_viz()
     traj = Path(case_dir) / "opt_converged_000.xyz"
     energies = summary.get("energies") or []
@@ -592,8 +599,8 @@ def fig_worked_example(case_dir: Path, summary: dict, path: Path, *, title: str)
     images_2d = _worked_example_2d_images(viz, frames, sel)
 
     import matplotlib.gridspec as gridspec
-    fig = plt.figure(figsize=(7.4, 6.9))
-    gs = gridspec.GridSpec(2, 3, height_ratios=[1.0, 1.0], hspace=0.12, wspace=0.04)
+    fig = plt.figure(figsize=(6.2, 5.6))
+    gs = gridspec.GridSpec(2, 3, height_ratios=[0.92, 1.0], hspace=0.14, wspace=0.04)
     for k, (i, lab, col) in enumerate(sel):
         ax = fig.add_subplot(gs[0, k])
         if images_2d is not None:
@@ -607,54 +614,101 @@ def fig_worked_example(case_dir: Path, summary: dict, path: Path, *, title: str)
                 ax.add_patch(Rectangle(
                     (0.01, 0.01), 0.98, 0.98, transform=ax.transAxes,
                     fill=False, edgecolor="#c0392b", linestyle=(0, (4, 3)),
-                    linewidth=1.2, clip_on=False,
+                    linewidth=1.1, clip_on=False,
                 ))
         else:
             center, radius = viz.world_extent([frames[i] for i, _, _ in sel])
             viz.render_structure(ax, frames[i], center=center, world_radius=radius, shade=True)
-        ax.set_title(lab, fontsize=12, color=col, fontweight="bold", pad=3)
+        ax.set_title(lab, fontsize=10.5, color=col, fontweight="bold", pad=3)
 
     axp = fig.add_subplot(gs[1, :])
     x = list(range(len(energies)))
-    axp.plot(x, energies, "-", color="#222831", lw=2.0, zorder=2)
-    axp.scatter(x, energies, s=28, color="#222831", zorder=3, edgecolors="white", linewidths=0.6)
+    axp.plot(x, energies, "-", color="#222831", lw=1.8, zorder=3,
+             label="ReactIP (MLIP)")
+    axp.scatter(x, energies, s=22, color="#222831", zorder=4,
+                edgecolors="white", linewidths=0.6)
     barrier = summary.get("ts_energy")
     dE = summary.get("delta_e")
     imag = (summary.get("ts_imaginary_frequencies_cm") or [None])[0]
+
+    dft_vals = None
+    if dft_profile is not None:
+        pts = [(i, v) for i, v in enumerate(dft_profile[: len(x)])
+               if isinstance(v, (int, float)) and math.isfinite(v)]
+        if len(pts) >= 2:
+            dft_vals = pts
+            axp.plot([p[0] for p in pts], [p[1] for p in pts], "--",
+                     color="#8a8f98", lw=1.4, zorder=2,
+                     label="$\\omega$B97X-3c (same geometries)")
+            axp.scatter([p[0] for p in pts], [p[1] for p in pts], s=26,
+                        facecolors="white", edgecolors="#8a8f98",
+                        linewidths=1.2, zorder=3)
+
     for i, lab, col in sel:
         big = lab.startswith("Transition")
-        axp.scatter([i], [energies[i]], s=160 if big else 95, color=col, zorder=5,
-                    edgecolors="white", linewidths=1.3)
-    # faint guide lines at the three energy levels
-    for lvl in (0.0, barrier, dE):
-        if isinstance(lvl, (int, float)):
-            axp.axhline(lvl, color="#cfd4da", ls=":", lw=1.0, zorder=1)
+        axp.scatter([i], [energies[i]], s=120 if big else 70, color=col, zorder=5,
+                    edgecolors="white", linewidths=1.1)
     if isinstance(barrier, (int, float)) and tn is not None:
-        txt = f"$\\Delta E^{{\\ddagger}}$ = {barrier:.0f} kcal mol$^{{-1}}$"
+        txt = f"$\\Delta E^{{\\ddagger}}$ = {barrier:.0f}"
+        if dft_vals is not None:
+            dft_at_ts = dict(dft_vals).get(int(tn))
+            if dft_at_ts is not None:
+                txt += f" ({dft_at_ts:.0f})"
         if isinstance(imag, (int, float)):
             txt += f"\n$\\nu^{{\\ddagger}}$ = {abs(imag):.0f}$i$ cm$^{{-1}}$"
-        axp.annotate(txt, (tn, barrier), textcoords="offset points", xytext=(10, -4),
-                     fontsize=10, color="#c0392b", va="center")
+        axp.annotate(txt, (tn, barrier), textcoords="offset points", xytext=(8, -2),
+                     fontsize=8.5, color="#c0392b", va="center")
     if isinstance(dE, (int, float)):
-        axp.annotate(f"$\\Delta E$ = {dE:.0f} kcal mol$^{{-1}}$",
-                     (x[-1], dE), textcoords="offset points", xytext=(-6, 10),
-                     fontsize=10, color="#1b9e57", ha="right")
-    axp.set_xlabel("reaction coordinate  (SE-GSM string node)", fontsize=11)
-    axp.set_ylabel("energy relative to reactant\n(kcal mol$^{-1}$)", fontsize=11)
+        txt = f"$\\Delta E$ = {dE:.0f}"
+        if dft_vals is not None:
+            dft_last = dict(dft_vals).get(x[-1])
+            if dft_last is not None:
+                txt += f" ({dft_last:.0f})"
+        axp.annotate(txt, (x[-1], dE), textcoords="offset points", xytext=(-4, 9),
+                     fontsize=8.5, color="#1b9e57", ha="right")
+    axp.set_xlabel("reaction coordinate  (SE-GSM string node)", fontsize=9.5)
+    axp.set_ylabel("energy vs reactant (kcal mol$^{-1}$)", fontsize=9.5)
+    axp.tick_params(labelsize=8.5)
     for s in ("top", "right"):
         axp.spines[s].set_visible(False)
-    yhi = max(energies + [barrier or 0]) * 1.15 + 5
-    ylo = min(energies + [dE or 0]) - 8
+    all_y = list(energies) + [v for _, v in (dft_vals or [])]
+    yhi = max(all_y + [barrier or 0]) * 1.15 + 5
+    ylo = min(all_y + [dE or 0]) - 8
     axp.set_ylim(ylo, yhi)
-    # Center and narrow the profile so the sparse string nodes do not look
-    # stretched across the full width of the structure row.
+    if dft_vals is not None:
+        axp.legend(loc="center right", fontsize=8, frameon=False)
+    # Slightly narrow the profile so the sparse string nodes do not look
+    # stretched under the structure row.
     pos = axp.get_position()
-    w = pos.width * 0.74
+    w = pos.width * 0.9
     axp.set_position([pos.x0 + (pos.width - w) / 2.0, pos.y0, w, pos.height])
-    fig.suptitle(title, fontsize=13, y=0.99)
-    fig.savefig(path, bbox_inches="tight")
+    fig.suptitle(title, fontsize=11, y=0.99)
+    fig.savefig(path, bbox_inches="tight", dpi=250)
     plt.close(fig)
     return True
+
+
+def _load_dft_node_profile(profile_dir: Path, n_nodes: int) -> list | None:
+    """Per-node wB97X-3c single-point energies (kcal/mol vs node 0), or None.
+
+    Reads ``node_<k>.out`` ORCA outputs from ``profile_dir`` (written by the
+    string-profile sbatch); returns None unless node 0 and at least one other
+    node converged.
+    """
+    hartree_to_kcal = 627.5094740631
+    vals: list = [None] * n_nodes
+    for k in range(n_nodes):
+        out = profile_dir / f"node_{k}.out"
+        if not out.exists():
+            continue
+        for line in reversed(out.read_text(errors="replace").splitlines()):
+            if "FINAL SINGLE POINT ENERGY" in line:
+                vals[k] = float(line.split()[-1])
+                break
+    if vals[0] is None or sum(v is not None for v in vals) < 2:
+        return None
+    e0 = vals[0]
+    return [None if v is None else (v - e0) * hartree_to_kcal for v in vals]
 
 
 def fig_profiles_gallery(records: list[dict], run_dir: Path, path: Path) -> bool:
@@ -1235,9 +1289,14 @@ def main(argv: list[str] | None = None) -> None:
     if showcase:
         fam = family_of(showcase["id"])
         zid = showcase["id"].split("_")[0]
+        n_nodes = len(showcase["summary"].get("energies") or [])
+        dft_profile = _load_dft_node_profile(
+            run_dir.parent / f"zimmerman_dft_profile_{zid.lower()}", n_nodes
+        )
         ok = fig_worked_example(
             showcase["case_dir"], showcase["summary"], fig_dir / "worked_example.png",
-            title=f"Worked example — {fam} ({zid}, {showcase['record'].get('formula')})")
+            title=f"Worked example — {fam} ({zid}, {showcase['record'].get('formula')})",
+            dft_profile=dft_profile)
         if not ok:
             fig_names.pop("worked")
     else:
