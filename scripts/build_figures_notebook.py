@@ -85,7 +85,7 @@ FIG.mkdir(parents=True, exist_ok=True)
 
 # --- data & metric layer (imported: single source of truth for the numbers) ---
 from analyze_zimmerman_benchmark import (
-    load_records, compute_metrics, family_of, _finite, _load_viz,
+    load_records, compute_metrics, family_of, _finite, _load_viz, _load_dft_node_profile,
     classify_outcome, classify_error, _completed, _productive, _correct_product,
     OUT_CORRECT_TS, OUT_CORRECT, OUT_DIFF, OUT_NOREACT, OUT_OOD, OUT_COORD, OUT_BUDGET,
 )
@@ -148,12 +148,14 @@ FIGS = [
      src(az.fig_outcomes),
      "fig_outcomes(records, FIG / 'outcomes.png')\ndisplay(Image(str(FIG / 'outcomes.png')))"),
     ("Figure 3 — worked example (`worked_example.png`)",
-     "Reactant / TS / product structures + energy profile for the showcase reaction (paper Fig. 3/5 style).",
+     "Reaction-coordinate energy diagram (ReactIP vs wB97X-3c) for the showcase reaction.",
      src(az.fig_worked_example),
      ("if showcase:\n"
       "    _z = showcase['id'].split('_')[0]\n"
+      "    _dft = _load_dft_node_profile(RUN_DIR.parent / f'zimmerman_dft_profile_{_z.lower()}',\n"
+      "                                  len(showcase['summary'].get('energies') or []))\n"
       "    fig_worked_example(showcase['case_dir'], showcase['summary'], FIG / 'worked_example.png',\n"
-      "                       title=f\"Worked example — {family_of(showcase['id'])} ({_z}, {showcase['record'].get('formula')})\")\n"
+      "                       title='', dft_profile=_dft)\n"
       "    display(Image(str(FIG / 'worked_example.png')))\n"
       "else:\n"
       "    print('no showcase available')")),

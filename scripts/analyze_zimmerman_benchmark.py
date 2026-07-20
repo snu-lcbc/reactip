@@ -463,314 +463,80 @@ def _load_viz():
     return mod
 
 
-def _frame_to_xyz_file(frame, path: Path) -> None:
-    lines = [str(len(frame.symbols)), "worked-example node"]
-    for s, (x, y, z) in zip(frame.symbols, frame.coords):
-        lines.append(f"{s} {x:.6f} {y:.6f} {z:.6f}")
-    Path(path).write_text("\n".join(lines) + "\n")
-
-
-def _crop_rgba_to_content(img, pad: int = 10):
-    """Trim the white margins RDKit leaves around a drawn molecule."""
-    rgb = img[..., :3]
-    alpha = img[..., 3] if img.shape[-1] == 4 else None
-    content = rgb.min(axis=-1) < 250
-    if alpha is not None:
-        content &= alpha > 0
-    ys, xs = np.where(content)
-    if ys.size == 0:
-        return img
-    y0 = max(int(ys.min()) - pad, 0)
-    y1 = min(int(ys.max()) + pad, img.shape[0] - 1)
-    x0 = max(int(xs.min()) - pad, 0)
-    x1 = min(int(xs.max()) + pad, img.shape[1] - 1)
-    return img[y0:y1 + 1, x0:x1 + 1]
-
-
-def _worked_example_2d_images(viz, frames, sel, highlight_changes: bool = False):
-    """2D skeletal (RDKit) depictions of the selected nodes, or None.
-
-    With ``highlight_changes`` the bond changes derived from the
-    reactant/product bond graphs of the actual search geometries (1.20x
-    covalent radii, the sampler's rule) are marked: breaking bonds red on the
-    reactant and transition state, forming bonds green on the transition state
-    and product. Returns None if RDKit is unavailable or any panel fails
-    perception, so the caller can fall back to the 3D rendering.
-    """
-    import tempfile
-
-    try:
-        from reactip.pathway_2d import _mol_to_image, _perceive
-    except Exception:
-        return None
-
-    by_label = {lab: i for i, lab, _ in sel}
-    r_i = by_label.get("Reactant")
-    p_i = by_label.get("Product")
-    if r_i is None or p_i is None:
-        return None
-    r_bonds = {tuple(b) for b in viz.infer_bonds(frames[r_i])}
-    p_bonds = {tuple(b) for b in viz.infer_bonds(frames[p_i])}
-    formed = sorted(p_bonds - r_bonds)
-    broken = sorted(r_bonds - p_bonds)
-
-    images = []
-    with tempfile.TemporaryDirectory() as td:
-        for i, lab, _col in sel:
-            xyz_path = Path(td) / f"node_{i}.xyz"
-            _frame_to_xyz_file(frames[i], xyz_path)
-            try:
-                mol, mode = _perceive(xyz_path)
-            except Exception:
-                return None
-            if mol is None:
-                return None
-            if not highlight_changes:
-                hf, hb = [], []
-            elif lab == "Reactant":
-                hf, hb = [], broken
-            elif lab == "Product":
-                hf, hb = formed, []
-            else:  # transition state: show both changes
-                hf, hb = formed, broken
-            try:
-                img = _mol_to_image(
-                    mol, mode, hf, hb, size=(560, 460),
-                    highlight_radius=0.14, highlight_bond_width_mult=4,
-                    highlight_alpha=0.45,
-                )
-                images.append(_crop_rgba_to_content(img))
-            except Exception:
-                return None
-    return images
-
-
-def _perceived_species_images(viz, frame):
-    """Clean 2D skeletal depictions of the separate molecules in one geometry
-    frame: a list of RGBA arrays (one per fragment, largest first, canonical
-    RDKit 2D coordinates, no highlights), or None if perception fails."""
-    import tempfile
-
-    try:
-        from rdkit import Chem
-
-        from reactip.pathway_2d import _mol_to_image, _perceive
-    except Exception:
-        return None
-
-    with tempfile.TemporaryDirectory() as td:
-        p = Path(td) / "f.xyz"
-        _frame_to_xyz_file(frame, p)
-        try:
-            mol, mode = _perceive(p)
-        except Exception:
-            return None
-    if mol is None:
-        return None
-    try:
-        frags = Chem.GetMolFrags(mol, asMols=True, sanitizeFrags=(mode == "full"))
-    except Exception:
-        frags = [mol]
-    order = sorted(
-        frags, key=lambda m: sum(a.GetAtomicNum() > 1 for a in m.GetAtoms()), reverse=True
-    )
-    out = []
-    for fr in order:
-        try:
-            # Constant bond length -> all species share one scale, so relative
-            # molecular sizes are correct and flat molecules (e.g. C=C) are not
-            # blown up by any post-hoc height normalization.
-            img = _mol_to_image(fr, mode, [], [], size=(760, 620),
-                                fixed_bond_length=44)
-        except Exception:
-            return None
-        out.append(_crop_rgba_to_content(img, pad=8))
-    return out or None
-
-
-def _compose_reaction_strip(react_imgs, prod_imgs, *, pad=34, plus_gap=60, arrow=260):
-    """Composite ``[r1 + r2 ...] --> [p1 + p2 ...]`` into one RGBA image.
-
-    Fragment images are already at a common bond-length scale; each is placed at
-    its natural size, vertically centred. Returns
-    ``(np_image, arrow_x0_frac, arrow_x1_frac, mid_y_frac)`` so the caller can
-    overlay energy annotations over the arrow.
-    """
-    import matplotlib.font_manager as fm
-    from PIL import Image, ImageDraw, ImageFont
-
-    pieces = [Image.fromarray(im).convert("RGBA") for im in react_imgs]
-    prods = [Image.fromarray(im).convert("RGBA") for im in prod_imgs]
-    row_w = lambda ims: sum(im.width for im in ims) + plus_gap * (len(ims) - 1)
-    content_h = max(im.height for im in pieces + prods)
-    total_w = pad + row_w(pieces) + arrow + row_w(prods) + pad
-    total_h = content_h + 2 * pad
-    mid_y = total_h // 2
-    canvas = Image.new("RGBA", (total_w, total_h), (255, 255, 255, 0))
-    draw = ImageDraw.Draw(canvas)
-    try:
-        font = ImageFont.truetype(fm.findfont("DejaVu Sans"), 54)
-    except Exception:
-        font = ImageFont.load_default()
-
-    def _paste_row(ims, x):
-        for k, im in enumerate(ims):
-            canvas.alpha_composite(im, (x, (total_h - im.height) // 2))
-            x += im.width
-            if k < len(ims) - 1:
-                draw.text((x + plus_gap // 2, mid_y), "+",
-                          fill=(35, 35, 35, 255), font=font, anchor="mm")
-                x += plus_gap
-        return x
-
-    xr = _paste_row(pieces, pad)
-    ax0, ax1 = xr + 24, xr + arrow - 24
-    draw.line([(ax0, mid_y), (ax1, mid_y)], fill=(45, 45, 45, 255), width=5)
-    draw.polygon([(ax1, mid_y), (ax1 - 20, mid_y - 11), (ax1 - 20, mid_y + 11)],
-                 fill=(45, 45, 45, 255))
-    _paste_row(prods, xr + arrow)
-    return (np.asarray(canvas), ax0 / total_w, ax1 / total_w, mid_y / total_h)
-
-
 def fig_worked_example(
     case_dir: Path, summary: dict, path: Path, *, title: str,
     dft_profile: list | None = None,
 ) -> bool:
-    """Paper-style worked example: a conventional reaction scheme (reactants
-    ``+`` → product, clean 2D skeletal structures, arrow annotated with the
-    activation barrier and imaginary frequency) above the reaction-coordinate
-    energy diagram traced by the search. ``dft_profile`` (kcal/mol relative to
-    the reactant node, one value per string node, None entries allowed) overlays
-    reference single-point energies. Sized for half-page inclusion. Falls back to
-    a plain three-panel structure row when reaction-scheme perception fails."""
-    viz = _load_viz()
-    traj = Path(case_dir) / "opt_converged_000.xyz"
+    """Reaction-coordinate energy diagram for the showcase reaction: the MLIP
+    string profile with the wB97X-3c single-point profile on the identical node
+    geometries overlaid, the reactant/transition-state/product nodes marked, and
+    the activation barrier, reaction energy and imaginary frequency annotated
+    (DFT value in parentheses). ``dft_profile`` is one kcal/mol value per string
+    node relative to node 0 (None entries allowed); ``title`` and ``case_dir``
+    are accepted for API compatibility and are not drawn/read."""
     energies = summary.get("energies") or []
-    if not traj.exists() or not energies:
+    if not energies:
         return False
-    # Header-tolerant frame read (the trajectory carries a 2-line Molden preamble
-    # that viz.read_xyz_frames does not skip).
-    lines = traj.read_text().splitlines()
-    i = 0
-    while i < len(lines) and not lines[i].strip().isdigit():
-        i += 1
-    frames = []
-    while i < len(lines):
-        if not lines[i].strip():
-            i += 1
-            continue
-        if not lines[i].strip().isdigit():
-            break
-        n = int(lines[i].strip())
-        syms, xyz = [], []
-        for ln in lines[i + 2:i + 2 + n]:
-            p = ln.split()
-            if len(p) >= 4:
-                syms.append(p[0])
-                xyz.append([float(p[1]), float(p[2]), float(p[3])])
-        if len(syms) == n:
-            frames.append(viz.Structure(tuple(syms), np.asarray(xyz, dtype=float)))
-        i += 2 + n
-    nN = len(frames)
-    if nN == 0:
-        return False
+    nN = len(energies)
     rn = int(summary.get("reactant_node") or 0)
     tn = summary.get("ts_node")
     pn = summary.get("product_node")
     pn = (nN - 1) if pn is None else int(pn)
-    sel = [(min(rn, nN - 1), "Reactant", "#2f63d6"),
-           (int(tn) if tn is not None else None, "Transition state", "#c0392b"),
-           (min(pn, nN - 1), "Product", "#1b9e57")]
-    sel = [(i, l, c) for i, l, c in sel if isinstance(i, int) and 0 <= i < nN]
-
     barrier = summary.get("ts_energy")
     dE = summary.get("delta_e")
     imag = (summary.get("ts_imaginary_frequencies_cm") or [None])[0]
 
-    # ---- DFT overlay values (per node, kcal/mol vs node 0) ----
-    x = list(range(len(energies)))
+    x = list(range(nN))
     dft_vals = None
     if dft_profile is not None:
-        pts = [(i, v) for i, v in enumerate(dft_profile[: len(x)])
+        pts = [(i, v) for i, v in enumerate(dft_profile[:nN])
                if isinstance(v, (int, float)) and math.isfinite(v)]
         if len(pts) >= 2:
             dft_vals = pts
     dft_at = dict(dft_vals) if dft_vals else {}
 
-    # ---- Top: conventional reaction scheme (reactants + -> product) ----
-    react_imgs = _perceived_species_images(viz, frames[min(rn, nN - 1)])
-    prod_imgs = _perceived_species_images(viz, frames[min(pn, nN - 1)])
-
-    import matplotlib.gridspec as gridspec
-    fig = plt.figure(figsize=(6.6, 4.3))
-    gs = gridspec.GridSpec(2, 1, height_ratios=[0.46, 1.0], hspace=0.06)
-
-    axs = fig.add_subplot(gs[0])
-    axs.axis("off")
-    scheme_ok = False
-    if react_imgs and prod_imgs:
-        strip, a0, a1, my = _compose_reaction_strip(react_imgs, prod_imgs)
-        H, W = strip.shape[0], strip.shape[1]
-        # Pixel coords (origin upper) keep molecule aspect ratios undistorted.
-        axs.imshow(strip, interpolation="antialiased")
-        arr_cx = 0.5 * (a0 + a1) * W
-        y_line = my * H
-        # activation barrier above the arrow (MLIP, DFT in parentheses;
-        # units are stated in the caption to keep the label compact)
-        if isinstance(barrier, (int, float)) and tn is not None:
-            lab = f"$\\Delta E^{{\\ddagger}}$ = {barrier:.0f}"
-            if int(tn) in dft_at:
-                lab += f" ({dft_at[int(tn)]:.0f})"
-            axs.text(arr_cx, y_line - 0.10 * H, lab, ha="center", va="bottom",
-                     fontsize=9, color="#c0392b")
-        # reaction energy below the arrow
-        if isinstance(dE, (int, float)):
-            lab = f"$\\Delta E$ = {dE:.0f}"
-            if x[-1] in dft_at:
-                lab += f" ({dft_at[x[-1]]:.0f})"
-            axs.text(arr_cx, y_line + 0.10 * H, lab, ha="center", va="top",
-                     fontsize=9, color="#1b9e57")
-        scheme_ok = True
-    if not scheme_ok:
-        # Fallback: three simple panels (no highlights) from the geometries.
-        axs.remove()
-        imgs = _worked_example_2d_images(viz, frames, sel)
-        sub = gridspec.GridSpecFromSubplotSpec(1, 3, subplot_spec=gs[0], wspace=0.05)
-        for k, (i, lab, col) in enumerate(sel):
-            ax = fig.add_subplot(sub[k])
-            ax.axis("off")
-            if imgs is not None:
-                ax.imshow(imgs[k])
-            else:
-                center, radius = viz.world_extent([frames[j] for j, _, _ in sel])
-                viz.render_structure(ax, frames[i], center=center, world_radius=radius, shade=True)
-            ax.set_title(lab, fontsize=9, color=col, fontweight="bold", pad=2)
-
-    # ---- Bottom: reaction-coordinate energy diagram ----
-    axp = fig.add_subplot(gs[1])
-    axp.plot(x, energies, "-", color="#222831", lw=1.8, zorder=3,
-             label="ReactIP (MLIP)")
-    axp.scatter(x, energies, s=22, color="#222831", zorder=4,
+    fig, axp = plt.subplots(figsize=(6.2, 4.1))
+    axp.plot(x, energies, "-", color="#222831", lw=1.9, zorder=3, label="ReactIP (MLIP)")
+    axp.scatter(x, energies, s=24, color="#222831", zorder=4,
                 edgecolors="white", linewidths=0.6)
     if dft_vals is not None:
         axp.plot([p[0] for p in dft_vals], [p[1] for p in dft_vals], "--",
-                 color="#8a8f98", lw=1.4, zorder=2, label="DFT ($\\omega$B97X-3c)")
-        axp.scatter([p[0] for p in dft_vals], [p[1] for p in dft_vals], s=26,
+                 color="#8a8f98", lw=1.5, zorder=2, label="DFT ($\\omega$B97X-3c)")
+        axp.scatter([p[0] for p in dft_vals], [p[1] for p in dft_vals], s=28,
                     facecolors="white", edgecolors="#8a8f98", linewidths=1.2, zorder=3)
+
+    sel = [(min(rn, nN - 1), "Reactant", "#2f63d6"),
+           (int(tn) if tn is not None else None, "Transition state", "#c0392b"),
+           (min(pn, nN - 1), "Product", "#1b9e57")]
+    sel = [(i, l, c) for i, l, c in sel if isinstance(i, int) and 0 <= i < nN]
     for i, lab, col in sel:
         big = lab.startswith("Transition")
-        axp.scatter([i], [energies[i]], s=120 if big else 70, color=col, zorder=5,
-                    edgecolors="white", linewidths=1.1)
-    axp.set_xlabel("reaction coordinate  (SE-GSM string node)", fontsize=9.5)
-    axp.set_ylabel("energy vs reactant (kcal mol$^{-1}$)", fontsize=9.5)
-    axp.tick_params(labelsize=8.5)
+        axp.scatter([i], [energies[i]], s=150 if big else 90, color=col, zorder=5,
+                    edgecolors="white", linewidths=1.2)
+
+    if isinstance(barrier, (int, float)) and tn is not None and 0 <= int(tn) < nN:
+        t = f"$\\Delta E^{{\\ddagger}}$ = {barrier:.0f}"
+        if int(tn) in dft_at:
+            t += f" ({dft_at[int(tn)]:.0f})"
+        if isinstance(imag, (int, float)):
+            t += f"\n$\\nu^{{\\ddagger}}$ = {abs(imag):.0f}$i$ cm$^{{-1}}$"
+        axp.annotate(t, (int(tn), energies[int(tn)]), textcoords="offset points",
+                     xytext=(10, 6), fontsize=9.5, color="#c0392b", va="center")
+    if isinstance(dE, (int, float)):
+        t = f"$\\Delta E$ = {dE:.0f}"
+        if x[-1] in dft_at:
+            t += f" ({dft_at[x[-1]]:.0f})"
+        axp.annotate(t, (x[-1], energies[-1]), textcoords="offset points",
+                     xytext=(-6, 12), fontsize=9.5, color="#1b9e57", ha="right")
+
+    axp.set_xlabel("reaction coordinate  (SE-GSM string node)", fontsize=10)
+    axp.set_ylabel("energy vs reactant (kcal mol$^{-1}$)", fontsize=10)
+    axp.tick_params(labelsize=9)
     for s in ("top", "right"):
         axp.spines[s].set_visible(False)
     all_y = list(energies) + [v for _, v in (dft_vals or [])]
-    yhi = max(all_y + [barrier or 0]) * 1.12 + 4
-    ylo = min(all_y + [dE or 0]) - 6
-    axp.set_ylim(ylo, yhi)
-    axp.legend(loc="center right", fontsize=8, frameon=False)
+    axp.set_ylim(min(all_y + [dE or 0]) - 6, max(all_y + [barrier or 0]) * 1.16 + 6)
+    axp.legend(loc="center right", fontsize=8.5, frameon=False)
     fig.savefig(path, bbox_inches="tight", dpi=250)
     plt.close(fig)
     return True
