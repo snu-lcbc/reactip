@@ -487,15 +487,15 @@ def _crop_rgba_to_content(img, pad: int = 10):
     return img[y0:y1 + 1, x0:x1 + 1]
 
 
-def _worked_example_2d_images(viz, frames, sel):
+def _worked_example_2d_images(viz, frames, sel, highlight_changes: bool = False):
     """2D skeletal (RDKit) depictions of the selected nodes, or None.
 
-    Bond changes are derived from the reactant/product bond graphs of the
-    actual search geometries (1.20x covalent radii, the sampler's rule):
-    breaking bonds are marked red on the reactant and transition state,
-    forming bonds green on the transition state and product. Returns None if
-    RDKit is unavailable or any panel fails perception, so the caller can fall
-    back to the 3D rendering.
+    With ``highlight_changes`` the bond changes derived from the
+    reactant/product bond graphs of the actual search geometries (1.20x
+    covalent radii, the sampler's rule) are marked: breaking bonds red on the
+    reactant and transition state, forming bonds green on the transition state
+    and product. Returns None if RDKit is unavailable or any panel fails
+    perception, so the caller can fall back to the 3D rendering.
     """
     import tempfile
 
@@ -525,7 +525,9 @@ def _worked_example_2d_images(viz, frames, sel):
                 return None
             if mol is None:
                 return None
-            if lab == "Reactant":
+            if not highlight_changes:
+                hf, hb = [], []
+            elif lab == "Reactant":
                 hf, hb = [], broken
             elif lab == "Product":
                 hf, hb = formed, []
@@ -599,8 +601,8 @@ def fig_worked_example(
     images_2d = _worked_example_2d_images(viz, frames, sel)
 
     import matplotlib.gridspec as gridspec
-    fig = plt.figure(figsize=(6.2, 5.6))
-    gs = gridspec.GridSpec(2, 3, height_ratios=[0.92, 1.0], hspace=0.14, wspace=0.04)
+    fig = plt.figure(figsize=(6.2, 4.6))
+    gs = gridspec.GridSpec(2, 3, height_ratios=[0.48, 1.0], hspace=0.16, wspace=0.05)
     for k, (i, lab, col) in enumerate(sel):
         ax = fig.add_subplot(gs[0, k])
         if images_2d is not None:
@@ -614,12 +616,12 @@ def fig_worked_example(
                 ax.add_patch(Rectangle(
                     (0.01, 0.01), 0.98, 0.98, transform=ax.transAxes,
                     fill=False, edgecolor="#c0392b", linestyle=(0, (4, 3)),
-                    linewidth=1.1, clip_on=False,
+                    linewidth=1.0, clip_on=False,
                 ))
         else:
             center, radius = viz.world_extent([frames[i] for i, _, _ in sel])
             viz.render_structure(ax, frames[i], center=center, world_radius=radius, shade=True)
-        ax.set_title(lab, fontsize=10.5, color=col, fontweight="bold", pad=3)
+        ax.set_title(lab, fontsize=9, color=col, fontweight="bold", pad=2)
 
     axp = fig.add_subplot(gs[1, :])
     x = list(range(len(energies)))
@@ -639,7 +641,7 @@ def fig_worked_example(
             dft_vals = pts
             axp.plot([p[0] for p in pts], [p[1] for p in pts], "--",
                      color="#8a8f98", lw=1.4, zorder=2,
-                     label="$\\omega$B97X-3c (same geometries)")
+                     label="DFT ($\\omega$B97X-3c)")
             axp.scatter([p[0] for p in pts], [p[1] for p in pts], s=26,
                         facecolors="white", edgecolors="#8a8f98",
                         linewidths=1.2, zorder=3)
@@ -682,7 +684,6 @@ def fig_worked_example(
     pos = axp.get_position()
     w = pos.width * 0.9
     axp.set_position([pos.x0 + (pos.width - w) / 2.0, pos.y0, w, pos.height])
-    fig.suptitle(title, fontsize=11, y=0.99)
     fig.savefig(path, bbox_inches="tight", dpi=250)
     plt.close(fig)
     return True
