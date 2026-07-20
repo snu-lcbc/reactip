@@ -151,7 +151,7 @@ def _changed_atoms_bonds(driving_coords: Sequence[str]):
 
 def _mol_to_image(mol, mode, highlight_formed, highlight_broken, size=(320, 260),
                   highlight_radius=None, highlight_bond_width_mult=None,
-                  highlight_alpha=None):
+                  highlight_alpha=None, fixed_bond_length=None):
     """Render a single 2D structure to an RGBA numpy array with bond highlights.
 
     C–H hydrogens are condensed to implicit for a clean skeletal depiction
@@ -159,7 +159,9 @@ def _mol_to_image(mol, mode, highlight_formed, highlight_broken, size=(320, 260)
     done with CoordGen; highlight indices are remapped onto the condensed mol.
     ``highlight_radius`` / ``highlight_bond_width_mult`` override RDKit's
     default highlight sizing, and ``highlight_alpha`` makes the highlights
-    translucent (None keeps the defaults).
+    translucent (None keeps the defaults). ``fixed_bond_length`` (pixels) draws
+    every molecule at a constant bond length so several rendered separately
+    share one scale (None lets RDKit auto-fit each molecule to the canvas).
     """
     from rdkit import Chem
     from rdkit.Chem.Draw import rdMolDraw2D
@@ -230,6 +232,8 @@ def _mol_to_image(mol, mode, highlight_formed, highlight_broken, size=(320, 260)
             o.highlightRadius = highlight_radius
         if highlight_bond_width_mult is not None:
             o.highlightBondWidthMultiplier = highlight_bond_width_mult
+        if fixed_bond_length is not None:
+            o.fixedBondLength = fixed_bond_length
         return dd
 
     def _draw_no_prepare():
