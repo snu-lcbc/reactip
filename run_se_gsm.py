@@ -1571,6 +1571,16 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--smiles-pose",
+        choices=("separated", "contact"),
+        default="separated",
+        help=(
+            "How --smiles places multiple molecules: 'separated' (--smiles-gap "
+            "apart, arbitrary orientation) or 'contact' (most electrophilic and "
+            "most nucleophilic atoms docked 2.8 A apart, like the benchmark poses)."
+        ),
+    )
+    parser.add_argument(
         "--no-domain-check",
         action="store_true",
         help="Skip the MLIP-domain validation of --smiles input (not recommended).",
@@ -1919,6 +1929,7 @@ def main(argv: list[str] | None = None) -> None:
                 args.smiles,
                 seed=args.smiles_seed,
                 gap=args.smiles_gap,
+                pose=args.smiles_pose,
                 validate=not args.no_domain_check,
             )
         except DomainError as exc:
@@ -2071,8 +2082,11 @@ def main(argv: list[str] | None = None) -> None:
 # (the benchmarks depend on them); only the GUI entry point below adds these.
 # With the CLI defaults a multi-component input such as acetyl chloride + water
 # finds no product: heavy-atom-only driving coordinates with one bond formation
-# cannot move a proton, and 100 GSM iterations is too few for strings that can.
+# cannot move a proton, 100 GSM iterations is too few for strings that can, and
+# molecules placed 4 A apart in arbitrary orientations rarely meet at their
+# reactive atoms (--smiles-pose contact docks them as the benchmark poses do).
 GUI_PREDICT_EXTRA_ARGS: tuple[str, ...] = (
+    "--smiles-pose", "contact",
     "--sample-include-hydrogen",
     "--sample-maxform", "2",
     "--max-iters", "140",

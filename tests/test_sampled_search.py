@@ -637,6 +637,7 @@ def test_run_predict_matches_gui_contract(tmp_path, monkeypatch):
     assert args.smiles == "CC(=O)Cl.O" and args.sample_products
     assert (args.sample_count, args.sample_iterations, args.temperature) == (5, 2, 298.15)
     assert args.sample_include_hydrogen and args.sample_verify_ts
+    assert args.smiles_pose == "contact"
     assert (args.sample_maxform, args.max_iters, args.resample_top_k) == (2, 140, 2)
     assert args.model.endswith("model_e1f9_l2_f32.nequip.zip")
 

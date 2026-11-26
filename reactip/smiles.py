@@ -32,6 +32,7 @@ Command line
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -242,6 +243,7 @@ def smiles_to_reactant_xyz(
     gap: float = DEFAULT_FRAGMENT_GAP,
     max_attempts: int = 200,
     comment: str | None = None,
+    pose: str = "separated",
 ) -> str:
     """Convert one or more SMILES into a single combined reactant XYZ frame.
 
@@ -252,8 +254,13 @@ def smiles_to_reactant_xyz(
     written as **contiguous per-fragment blocks** so the reactant never has the
     interleaved multi-fragment numbering that trips pyGSM's ``get_hybrid_indices``.
 
+    With ``pose="contact"`` the molecules are instead docked at reactive
+    contact (see :func:`_contact_reactant_xyz`); ``gap`` is then unused.
+
     For a single molecule this is equivalent to :func:`smiles_to_xyz`.
     """
+    if pose not in FRAGMENT_POSES:
+        raise ValueError(f"pose must be one of {FRAGMENT_POSES}, got {pose!r}")
     if isinstance(smiles, str):
         fragments = [s.strip() for s in smiles.split(".") if s.strip()]
     else:
@@ -269,6 +276,11 @@ def smiles_to_reactant_xyz(
         return smiles_to_xyz(
             fragments[0], seed=seed, validate=False, max_attempts=max_attempts,
             comment=comment if comment is not None else fragments[0],
+        )
+
+    if pose == "contact":
+        return _contact_reactant_xyz(
+            fragments, seed=seed, max_attempts=max_attempts, comment=comment
         )
 
     all_symbols: list[str] = []
@@ -291,6 +303,186 @@ def smiles_to_reactant_xyz(
     coords = np.vstack(all_coords)
     default_comment = " + ".join(fragments) + " (ReactIP reactant, contiguous fragments)"
     return _format_xyz(all_symbols, coords, comment if comment is not None else default_comment)
+
+
+# ---------------------------------------------------------------------------
+# Reactive-contact placement for multi-molecule input (pose="contact")
+# ---------------------------------------------------------------------------
+# With pose="separated" (the default) molecules sit DEFAULT_FRAGMENT_GAP apart
+# in arbitrary orientations. That suits a targeted search, but a sampled search
+# then starts with the reactive atoms 5-7 A apart and often facing away, so the
+# driving coordinates it needs are never generated (seen in the GUI on acetyl
+# chloride + water). pose="contact" docks each later molecule onto the ones
+# already placed, the way the rxn_sogan benchmark poses its cases by hand:
+# the most electrophilic heavy atom on one side (highest Gasteiger charge) is
+# put CONTACT_DISTANCE from the most nucleophilic heavy atom on the other
+# (lowest charge); when the nucleophile carries an H, that H is turned toward a
+# heteroatom neighbour of the electrophile (RELAY_DISTANCE, a proton relay);
+# every other pair is kept near van der Waals contact or farther.
+FRAGMENT_POSES: tuple[str, ...] = ("separated", "contact")
+CONTACT_DISTANCE: float = 2.8
+RELAY_DISTANCE: float = 2.05
+_VDW_RADII = {"H": 1.20, "C": 1.70, "N": 1.55, "O": 1.52, "F": 1.47, "S": 1.80, "Cl": 1.75, "Br": 1.85}
+
+
+def _hard_floor(a: str, b: str) -> float:
+    """Closest allowed non-bonded contact (same floors as the benchmark poses)."""
+    if a == "H" and b == "H":
+        return 1.25
+    if a == "H" or b == "H":
+        return 1.55
+    return 2.20
+
+
+def _fragment_info(mol) -> dict:
+    """Symbols, centred coordinates, Gasteiger charges and neighbour lists."""
+    Chem, _ = _require_rdkit()
+    from rdkit.Chem import rdPartialCharges
+
+    symbols, coords = _mol_to_symbols_coords(mol)
+    work = Chem.Mol(mol)
+    rdPartialCharges.ComputeGasteigerCharges(work)
+    charges = np.nan_to_num(
+        np.array([a.GetDoubleProp("_GasteigerCharge") for a in work.GetAtoms()], dtype=float)
+    )
+    neighbors = [[n.GetIdx() for n in atom.GetNeighbors()] for atom in mol.GetAtoms()]
+    return {
+        "symbols": symbols,
+        "coords": coords - coords.mean(axis=0),
+        "charges": charges,
+        "neighbors": neighbors,
+    }
+
+
+def _merge_info(a: dict, b: dict) -> dict:
+    offset = len(a["symbols"])
+    return {
+        "symbols": a["symbols"] + b["symbols"],
+        "coords": np.vstack([a["coords"], b["coords"]]),
+        "charges": np.concatenate([a["charges"], b["charges"]]),
+        "neighbors": a["neighbors"] + [[n + offset for n in nb] for nb in b["neighbors"]],
+    }
+
+
+def _reactive_pair(fixed: dict, mobile: dict) -> tuple[int, int]:
+    """(fixed atom, mobile atom) with the largest Gasteiger charge difference."""
+
+    def heavy(side):
+        idx = [i for i, sym in enumerate(side["symbols"]) if sym != "H"]
+        return idx or list(range(len(side["symbols"])))
+
+    best = None
+    for i in heavy(fixed):
+        for j in heavy(mobile):
+            diff = abs(fixed["charges"][i] - mobile["charges"][j])
+            if best is None or diff > best[0] + 1e-12:
+                best = (diff, i, j)
+    return best[1], best[2]
+
+
+def _relay_pairs(fixed: dict, mobile: dict, i: int, j: int) -> list[tuple[int, int]]:
+    """(fixed, mobile) pairs: an H on the nucleophile and a heteroatom on the electrophile."""
+    electrophile_is_fixed = fixed["charges"][i] >= mobile["charges"][j]
+    e_side, e, n_side, n = (fixed, i, mobile, j) if electrophile_is_fixed else (mobile, j, fixed, i)
+    hydrogens = [h for h in n_side["neighbors"][n] if n_side["symbols"][h] == "H"]
+    acceptors = [x for x in e_side["neighbors"][e] if e_side["symbols"][x] not in ("C", "H")]
+    return [
+        (x, h) if electrophile_is_fixed else (h, x)
+        for h in hydrogens
+        for x in acceptors
+    ]
+
+
+def _random_rotations(seed: int, n: int = 180) -> np.ndarray:
+    """``n`` uniformly random rotation matrices (unit quaternions), deterministic."""
+    q = np.random.default_rng(seed).normal(size=(n, 4))
+    q /= np.linalg.norm(q, axis=1, keepdims=True)
+    w, x, y, z = q.T
+    return np.stack(
+        [
+            np.stack([1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], -1),
+            np.stack([2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], -1),
+            np.stack([2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)], -1),
+        ],
+        1,
+    )
+
+
+def _sphere_directions(n: int = 180) -> np.ndarray:
+    """``n`` near-uniform unit vectors (Fibonacci sphere)."""
+    golden = math.pi * (3.0 - math.sqrt(5.0))
+    k = np.arange(n) + 0.5
+    z = 1.0 - 2.0 * k / n
+    r = np.sqrt(np.clip(1.0 - z * z, 0.0, None))
+    return np.stack([r * np.cos(golden * np.arange(n)), r * np.sin(golden * np.arange(n)), z], -1)
+
+
+def _dock(fixed: dict, mobile: dict, seed: int):
+    """Place ``mobile`` against ``fixed``; returns (coords, anchor pair, relay pairs)."""
+    i, j = _reactive_pair(fixed, mobile)
+    relay = _relay_pairs(fixed, mobile, i, j)
+    fs, ms = fixed["symbols"], mobile["symbols"]
+    hard = np.array([[_hard_floor(a, b) for b in ms] for a in fs])
+    soft = np.array(
+        [[0.9 * (_VDW_RADII.get(a, 1.7) + _VDW_RADII.get(b, 1.7)) for b in ms] for a in fs]
+    )
+    free = np.ones(hard.shape, dtype=bool)
+    for pair in [(i, j), *relay]:
+        free[pair] = False
+    rotations, directions = _random_rotations(seed), _sphere_directions()
+    best_score, best = math.inf, None
+    for k in range(2 * max(len(rotations), len(directions))):
+        trial = mobile["coords"] @ rotations[k % len(rotations)].T
+        target = fixed["coords"][i] + directions[(k * 37) % len(directions)] * CONTACT_DISTANCE
+        trial = trial + (target - trial[j])
+        d = np.linalg.norm(fixed["coords"][:, None, :] - trial[None, :, :], axis=-1)
+        score = 100.0 * float(np.sum(np.clip(hard - d, 0.0, None)[free] ** 2))
+        score += 10.0 * float(np.sum(np.clip(soft - d, 0.0, None)[free] ** 2))
+        if relay:
+            score += 10.0 * (min(d[p] for p in relay) - RELAY_DISTANCE) ** 2
+        if score < best_score:
+            best_score, best = score, trial
+    return best, (i, j), relay
+
+
+def _contact_reactant_xyz(
+    fragments: Sequence[str], *, seed: int, max_attempts: int, comment: str | None
+) -> str:
+    """Multi-molecule reactant with each later molecule docked at reactive contact.
+
+    Molecules keep their input order as contiguous atom blocks and use the same
+    per-fragment embeddings as pose="separated"; only their placement differs.
+    The XYZ comment records the docked pairs (1-based atom numbers).
+    """
+    infos = [
+        _fragment_info(_embed_3d(frag, seed=seed + k, max_attempts=max_attempts))
+        for k, frag in enumerate(fragments)
+    ]
+    placed = infos[0]
+    notes: list[str] = []
+
+    def label(side, idx, offset=0):
+        return f"{side['symbols'][idx]}{offset + idx + 1}"
+
+    for k, mobile in enumerate(infos[1:], start=1):
+        coords, (i, j), relay = _dock(placed, mobile, seed=seed + 1000 * k)
+        offset = len(placed["symbols"])
+        dist = lambda a, b: float(np.linalg.norm(placed["coords"][a] - coords[b]))  # noqa: E731
+        notes.append(f"{label(placed, i)}-{label(mobile, j, offset)} {dist(i, j):.2f}")
+        if relay:
+            a, b = min(relay, key=lambda pair: dist(*pair))
+            notes.append(f"{label(placed, a)}-{label(mobile, b, offset)} {dist(a, b):.2f}")
+        placed = _merge_info(placed, dict(mobile, coords=coords))
+
+    default_comment = (
+        " + ".join(fragments)
+        + " (ReactIP reactant, contiguous fragments; contact pose "
+        + ", ".join(notes)
+        + " A)"
+    )
+    return _format_xyz(
+        placed["symbols"], placed["coords"], comment if comment is not None else default_comment
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -359,6 +551,8 @@ def _build_cli() -> argparse.ArgumentParser:
     p.add_argument("--seed", type=int, default=42, help="ETKDG random seed (deterministic).")
     p.add_argument("--gap", type=float, default=DEFAULT_FRAGMENT_GAP,
                    help="Clear separation (A) between fragments for multi-molecule input.")
+    p.add_argument("--pose", choices=FRAGMENT_POSES, default="separated",
+                   help="Placement of multiple molecules: separated by --gap, or docked at reactive contact.")
     p.add_argument("--charge", type=int, default=0, help="Total charge for --to-smiles bond perception.")
     p.add_argument("--no-validate", action="store_true", help="Skip the MLIP-domain check.")
     return p
@@ -373,6 +567,7 @@ def main(argv: list[str] | None = None) -> int:
 
     xyz_text = smiles_to_reactant_xyz(
         args.input, seed=args.seed, validate=not args.no_validate, gap=args.gap,
+        pose=args.pose,
     )
     if args.output:
         Path(args.output).write_text(xyz_text)
