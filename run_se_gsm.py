@@ -78,6 +78,15 @@ _COMPLETED_SAMPLE_STATUSES = {
     "completed_with_ts_candidate",
     "converged_no_ts",
     "converged_ts",
+    # A string that exhausts max_gsm_iters still carries a full product (and
+    # often a TS candidate); the 'completed' quality level was introduced
+    # precisely to keep these in ranking (see --sample-min-quality help), but
+    # the set predated the ran_out_* status names and silently dropped them —
+    # hiding even frequency-verified products from the GUI list (observed on
+    # the CO2+H2O carbonic-acid retry: a verified 49 kcal/mol saddle landed on
+    # ran_out_with_ts_candidate). ended_early_* stays excluded: growth aborted.
+    "ran_out_with_ts_candidate",
+    "ran_out_no_ts",
 }
 _CONVERGED_SAMPLE_STATUSES = {"converged_no_ts", "converged_ts"}
 
@@ -600,6 +609,8 @@ def _ranking_exclusion_reason(
         removed = candidate.get("product_bond_removed")
         if added is not None and removed is not None and added + removed == 0:
             return "null reaction: product bond graph identical to reactant"
+        if candidate.get("product_is_root_reactant"):
+            return "round trip: product bond graph identical to the original reactant"
 
     # Out-of-distribution guard: an unphysical |dE| means the MLIP extrapolated
     # badly (collapsed/dissociated geometry). Reject before it can win the
@@ -998,6 +1009,22 @@ def run_sampled_product_search(
             "thermodynamic scores will fall back to the stepwise estimate."
         )
 
+    # Bond graph of the ORIGINAL reactant. The null-reaction check compares a
+    # product only with its own parent, so a two-step round trip (reactant ->
+    # intermediate -> reactant) passed every filter and could win the ranking
+    # as "the product" (seen in the GUI on acetyl chloride + water: rank 1 at
+    # 100% was the starting material).
+    root_canonical_signature = None
+    try:
+        root_canonical_signature = repr(
+            canonical_bond_signature(initial_xyz_path, scale=sample_bond_scale)
+        )
+    except Exception as exc:
+        print(
+            "  Warning: could not compute the root reactant bond signature "
+            f"({exc}); round-trip products will not be filtered."
+        )
+
     frontier = [
         {
             "candidate_id": "root",
@@ -1365,6 +1392,12 @@ def run_sampled_product_search(
                     "product_bond_removed": product_bond_removed,
                     "product_bond_signature": product_bond_signature,
                     "product_canonical_signature": product_canonical_signature,
+                    # The original reactant again (a round trip); excluded
+                    # from ranking. See root_canonical_signature above.
+                    "product_is_root_reactant": (
+                        root_canonical_signature is not None
+                        and product_canonical_signature == root_canonical_signature
+                    ),
                     "product_abs_energy_ev": product_abs_energy_ev,
                     "ts_imaginary_mode_count": summary.get("ts_imaginary_mode_count"),
                     "ts_is_first_order_saddle": summary.get("ts_is_first_order_saddle"),
@@ -2032,6 +2065,65 @@ def main(argv: list[str] | None = None) -> None:
     )
     print_run_report(summary, summary_path)
     raise SystemExit(exit_code)
+
+
+# Settings the GUI's ReactIP tab runs with. The CLI defaults stay as they are
+# (the benchmarks depend on them); only the GUI entry point below adds these.
+# With the CLI defaults a multi-component input such as acetyl chloride + water
+# finds no product: heavy-atom-only driving coordinates with one bond formation
+# cannot move a proton, and 100 GSM iterations is too few for strings that can.
+GUI_PREDICT_EXTRA_ARGS: tuple[str, ...] = (
+    "--sample-include-hydrogen",
+    "--sample-maxform", "2",
+    "--max-iters", "140",
+    "--sample-verify-ts",
+    "--resample-top-k", "2",
+)
+GUI_MODEL_FILE = Path("models") / "model_e1f9_l2_f32.nequip.zip"
+
+
+def run_predict(
+    smiles: str,
+    sample_count: int,
+    sample_iterations: int,
+    temperature: float,
+    project_dir: str | Path,
+) -> tuple[dict, str]:
+    """Entry point used by the AI Chemical Reaction Map GUI (ReactIP tab).
+
+    Same arguments and return value as the function the GUI ships with
+    (it calls ``run_predict(**kwargs)``), so this file can replace the bundled
+    one in place. Runs a sampled product search for ``smiles`` into
+    ``<project_dir>/runs/<uuid>_sample_search`` and returns
+    ``(summary, run_dir)``, where ``summary`` is the parsed
+    ``candidate_search_summary.json``. A search that ends with no ranked
+    product still returns its summary; a run that wrote none raises.
+    """
+    import uuid
+
+    run_dir = os.path.join(str(project_dir), f"runs/{uuid.uuid4()}_sample_search")
+    argv = [
+        "--model", str(Path(__file__).resolve().parent / GUI_MODEL_FILE),
+        "--smiles", str(smiles),
+        "--sample-products",
+        "--sample-count", str(sample_count),
+        "--sample-iterations", str(sample_iterations),
+        "--temperature", str(temperature),
+        "--output-dir", run_dir,
+        *GUI_PREDICT_EXTRA_ARGS,
+    ]
+    exit_code = None
+    try:
+        main(argv)
+    except SystemExit as exc:  # main() always ends with SystemExit
+        exit_code = exc.code
+    summary_path = Path(run_dir) / "candidate_search_summary.json"
+    if not summary_path.exists():
+        raise RuntimeError(
+            f"ReactIP search for {smiles!r} wrote no summary "
+            f"(exit code {exit_code}); see the log and {run_dir}"
+        )
+    return json.loads(summary_path.read_text(encoding="utf-8")), run_dir
 
 
 if __name__ == "__main__":

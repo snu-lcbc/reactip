@@ -586,3 +586,73 @@ def test_sampled_search_uses_cumulative_path_product_scores(
 
     monkeypatch.setattr(research_runner, "run_with_reporting", old_run_with_reporting)
     monkeypatch.setattr(research_runner, "_write_product_xyz_from_summary", old_write_product)
+
+
+def test_ran_out_statuses_count_as_completed():
+    # A string that used up max_gsm_iters still has a product to rank.
+    for status in ("ran_out_with_ts_candidate", "ran_out_no_ts"):
+        candidate = _make_candidate(status=status)
+        assert research_runner._ranking_exclusion_reason(
+            candidate, score_mode="thermodynamic", min_quality="completed"
+        ) is None
+
+
+def test_round_trip_to_root_reactant_is_excluded():
+    # A step-2 product that is the starting material again: its bonds differ
+    # from its parent's, so the per-step null-reaction check lets it through.
+    candidate = _make_candidate(product_is_root_reactant=True)
+    assert research_runner._ranking_exclusion_reason(
+        candidate, score_mode="thermodynamic", min_quality="finite"
+    ) == "round trip: product bond graph identical to the original reactant"
+    candidate = _make_candidate(product_is_root_reactant=False)
+    assert research_runner._ranking_exclusion_reason(
+        candidate, score_mode="thermodynamic", min_quality="finite"
+    ) is None
+
+
+def test_run_predict_matches_gui_contract(tmp_path, monkeypatch):
+    seen = {}
+
+    def fake_main(argv):
+        seen["argv"] = list(argv)
+        out = Path(argv[argv.index("--output-dir") + 1])
+        out.mkdir(parents=True)
+        (out / "candidate_search_summary.json").write_text('{"candidate_count": 0}')
+        raise SystemExit(1)  # nothing ranked: the summary is still returned
+
+    monkeypatch.setattr(research_runner, "main", fake_main)
+    summary, run_dir = research_runner.run_predict(
+        smiles="CC(=O)Cl.O",
+        sample_count=5,
+        sample_iterations=2,
+        temperature=298.15,
+        project_dir=str(tmp_path),
+    )
+    assert summary == {"candidate_count": 0}
+    assert Path(run_dir).parent == tmp_path / "runs"
+    assert run_dir.endswith("_sample_search")
+
+    argv = seen["argv"]
+    args = research_runner.build_parser().parse_args(argv)
+    assert args.smiles == "CC(=O)Cl.O" and args.sample_products
+    assert (args.sample_count, args.sample_iterations, args.temperature) == (5, 2, 298.15)
+    assert args.sample_include_hydrogen and args.sample_verify_ts
+    assert (args.sample_maxform, args.max_iters, args.resample_top_k) == (2, 140, 2)
+    assert args.model.endswith("model_e1f9_l2_f32.nequip.zip")
+
+
+def test_run_predict_raises_when_no_summary(tmp_path, monkeypatch):
+    import pytest
+
+    def fake_main(argv):
+        raise SystemExit(2)  # e.g. the parser rejected the input
+
+    monkeypatch.setattr(research_runner, "main", fake_main)
+    with pytest.raises(RuntimeError, match="wrote no summary"):
+        research_runner.run_predict(
+            smiles="[Na+].[Cl-]",
+            sample_count=1,
+            sample_iterations=1,
+            temperature=298.15,
+            project_dir=str(tmp_path),
+        )
