@@ -564,7 +564,7 @@ def _write_report_md(
         "de-duplicated by product).",
     ]
     report = run_dir / "report.md"
-    report.write_text("\n".join(lines) + "\n")
+    report.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return report
 
 
