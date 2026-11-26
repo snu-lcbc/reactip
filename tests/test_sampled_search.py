@@ -638,6 +638,7 @@ def test_run_predict_matches_gui_contract(tmp_path, monkeypatch):
     assert (args.sample_count, args.sample_iterations, args.temperature) == (5, 2, 298.15)
     assert args.sample_include_hydrogen and args.sample_verify_ts
     assert args.smiles_pose == "contact"
+    assert args.relax_root_reference
     assert (args.sample_maxform, args.max_iters, args.resample_top_k) == (2, 140, 2)
     assert args.model.endswith("model_e1f9_l2_f32.nequip.zip")
 
@@ -657,3 +658,63 @@ def test_run_predict_raises_when_no_summary(tmp_path, monkeypatch):
             temperature=298.15,
             project_dir=str(tmp_path),
         )
+
+
+def _spring_calculator(target):
+    """ASE calculator with its minimum at ``target`` (a toy stand-in for the MLIP)."""
+    import numpy as np
+    from ase.calculators.calculator import Calculator, all_changes
+
+    class Spring(Calculator):
+        implemented_properties = ["energy", "forces"]
+
+        def calculate(self, atoms=None, properties=("energy",), system_changes=all_changes):
+            super().calculate(atoms, properties, system_changes)
+            d = atoms.get_positions() - np.asarray(target)
+            self.results = {"energy": 0.5 * float((d ** 2).sum()), "forces": -d}
+
+    return Spring()
+
+
+def _write_xyz(path, symbols, coords):
+    lines = [str(len(symbols)), "test"]
+    lines += [f"{s} {x:.6f} {y:.6f} {z:.6f}" for s, (x, y, z) in zip(symbols, coords)]
+    path.write_text("\n".join(lines) + "\n")
+
+
+_WATER_DIMER = (
+    ["O", "H", "H", "O", "H", "H"],
+    [[0.0, 0.0, 0.0], [0.96, 0.0, 0.0], [-0.24, 0.93, 0.0],
+     [2.9, 0.0, 0.0], [3.3, 0.8, 0.3], [3.3, -0.8, 0.3]],
+)
+
+
+def test_relaxed_root_reference_lowers_the_reference(tmp_path):
+    import numpy as np
+
+    symbols, coords = _WATER_DIMER
+    start = tmp_path / "start.xyz"
+    _write_xyz(start, symbols, coords)
+    offset = np.array([[0.0, 0.0, 0.0]] * 3 + [[0.25, 0.1, 0.0]] * 3)   # move the second water
+    target = np.array(coords) + offset
+    energy, info = research_runner._relaxed_root_reference(
+        _spring_calculator(target), start, tmp_path / "relaxed.xyz", bond_scale=1.2
+    )
+    assert energy is not None and energy < 1e-3   # reached the minimum
+    assert info["converged"] and (tmp_path / "relaxed.xyz").exists()
+    assert "not_used" not in info
+
+
+def test_relaxed_root_reference_refuses_a_changed_bond_graph(tmp_path):
+    import numpy as np
+
+    symbols, coords = _WATER_DIMER
+    start = tmp_path / "start.xyz"
+    _write_xyz(start, symbols, coords)
+    target = np.array(coords, dtype=float)
+    target[1] = [1.95, 0.0, 0.0]   # the H hops to the other water: a reaction
+    energy, info = research_runner._relaxed_root_reference(
+        _spring_calculator(target), start, tmp_path / "relaxed.xyz", bond_scale=1.2
+    )
+    assert energy is None
+    assert info["not_used"] == "relaxation changed the bond graph"

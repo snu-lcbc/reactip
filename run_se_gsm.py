@@ -499,6 +499,60 @@ def _absolute_energy_ev(calculator, xyz_path: str | Path) -> float | None:
         return None
 
 
+def _relaxed_root_reference(
+    calculator,
+    xyz_path: str | Path,
+    out_path: str | Path,
+    *,
+    bond_scale: float,
+    fmax: float = 0.05,
+    steps: int = 300,
+) -> tuple[float | None, dict]:
+    """Relax the root reactant with the MLIP; return (energy in eV, info).
+
+    Energy reference for every sampled path. A docked or hand-posed complex is
+    not a minimum, so its single-point energy sits above the relaxed pair and
+    every cumulative dE looked more favourable by the same amount (up to about
+    10 kcal/mol for acetyl chloride + water at contact). SE-GSM already
+    pre-optimizes each candidate's reactant; this does the same for the
+    reference. A relaxation that changes the bond graph (the pair reacted on
+    its own) is not used, and neither is any failure: the energy is then None.
+    """
+    info: dict = {"fmax_ev_per_a": fmax, "max_steps": steps}
+    if calculator is None:
+        info["not_used"] = "no shared calculator"
+        return None, info
+    try:
+        import ase.io
+        from ase.optimize import BFGS
+
+        atoms = ase.io.read(str(xyz_path))
+        atoms.calc = calculator
+        optimizer = BFGS(atoms, logfile=None)
+        converged = bool(optimizer.run(fmax=fmax, steps=steps))
+        energy = float(atoms.get_potential_energy())
+        atoms.calc = None
+        ase.io.write(str(out_path), atoms, format="xyz")
+    except Exception as exc:
+        info["not_used"] = f"relaxation failed ({exc.__class__.__name__}: {exc})"
+        return None, info
+    info.update(converged=converged, steps=int(optimizer.nsteps), xyz=str(out_path))
+    try:
+        unchanged = repr(canonical_bond_signature(out_path, scale=bond_scale)) == repr(
+            canonical_bond_signature(xyz_path, scale=bond_scale)
+        )
+    except Exception as exc:
+        info["not_used"] = f"bond check failed ({exc.__class__.__name__}: {exc})"
+        return None, info
+    if not unchanged:
+        info["not_used"] = "relaxation changed the bond graph"
+        return None, info
+    if not math.isfinite(energy):
+        info["not_used"] = "non-finite energy"
+        return None, info
+    return energy, info
+
+
 def _score_mode_description(score_mode: str) -> str:
     if score_mode == "kinetic":
         return "rate-limiting (max) cumulative TS barrier"
@@ -923,6 +977,7 @@ def run_sampled_product_search(
     sample_all_first_iteration: bool = False,
     sample_resume: bool = True,
     sample_pool_file: str | None = None,
+    relax_root_reference: bool = False,
 ) -> tuple[dict, Path, int]:
     if sample_iterations <= 0:
         raise ValueError("sample_iterations must be positive.")
@@ -1008,6 +1063,30 @@ def run_sampled_product_search(
             "  Warning: could not evaluate the root reactant energy; cumulative "
             "thermodynamic scores will fall back to the stepwise estimate."
         )
+    root_unrelaxed_abs_energy_ev = root_abs_energy_ev
+    root_relaxation = None
+    if relax_root_reference and root_abs_energy_ev is not None:
+        relaxed_ev, root_relaxation = _relaxed_root_reference(
+            shared_calculator,
+            initial_xyz_path,
+            run_dir / "root_relaxed.xyz",
+            bond_scale=sample_bond_scale,
+        )
+        if relaxed_ev is not None and relaxed_ev <= root_abs_energy_ev:
+            root_abs_energy_ev = relaxed_ev
+            root_relaxation["used"] = True
+            print(
+                "  Energy reference: relaxed starting geometry, "
+                f"{(root_unrelaxed_abs_energy_ev - relaxed_ev) * _EV_TO_KCAL_MOL:.1f} "
+                "kcal/mol below the input geometry"
+            )
+        else:
+            root_relaxation["used"] = False
+            print(
+                "  Energy reference: input geometry ("
+                + root_relaxation.get("not_used", "relaxed energy was higher")
+                + ")"
+            )
 
     # Bond graph of the ORIGINAL reactant. The null-reaction check compares a
     # product only with its own parent, so a two-step round trip (reactant ->
@@ -1087,6 +1166,9 @@ def run_sampled_product_search(
         "sample_export_artifacts": sample_export_artifacts,
         "reuse_shared_calculator": sample_reuse_calculator and shared_calculator is not None,
         "root_abs_energy_ev": root_abs_energy_ev,
+        "relax_root_reference": relax_root_reference,
+        "root_unrelaxed_abs_energy_ev": root_unrelaxed_abs_energy_ev,
+        "root_relaxation": root_relaxation,
         "shared_calculator_error": shared_calculator_error,
     }
 
@@ -1581,6 +1663,15 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--relax-root-reference",
+        action="store_true",
+        help=(
+            "Measure sampled-search energies from the MLIP-relaxed starting "
+            "geometry instead of the input geometry. Use with docked or posed "
+            "complexes (--smiles-pose contact), which are not minima."
+        ),
+    )
+    parser.add_argument(
         "--no-domain-check",
         action="store_true",
         help="Skip the MLIP-domain validation of --smiles input (not recommended).",
@@ -2018,6 +2109,7 @@ def main(argv: list[str] | None = None) -> None:
             sample_all_first_iteration=args.sample_all_first,
             sample_resume=not args.no_sample_resume,
             sample_pool_file=args.sample_pool_file,
+            relax_root_reference=args.relax_root_reference,
         )
         print()
         print(f"Candidate search summary JSON : {summary_path}")
@@ -2085,8 +2177,11 @@ def main(argv: list[str] | None = None) -> None:
 # cannot move a proton, 100 GSM iterations is too few for strings that can, and
 # molecules placed 4 A apart in arbitrary orientations rarely meet at their
 # reactive atoms (--smiles-pose contact docks them as the benchmark poses do).
+# A docked pair is not a minimum, so energies are measured from the relaxed
+# pair (--relax-root-reference); otherwise every dE looks too favourable.
 GUI_PREDICT_EXTRA_ARGS: tuple[str, ...] = (
     "--smiles-pose", "contact",
+    "--relax-root-reference",
     "--sample-include-hydrogen",
     "--sample-maxform", "2",
     "--max-iters", "140",
